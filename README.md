@@ -26,7 +26,7 @@ Follow the [first-deployment guide](docs/first-deployment.md) for Portainer setu
 
 ## Deployment direction
 
-The application targets an installable PWA backed by a Docker-hosted server and durable database. The prototype uses a buildless frontend and built-in SQLite. The owner's installation will use existing Cloudflare Tunnel infrastructure. One owner-managed ChatGPT connection serves the whole instance for the owner alone. Independent stories retain separate memory and relationship contexts. Application login, ingress access control, and provider authorization remain separate layers.
+The application targets an installable PWA backed by a Docker-hosted server and durable database. The existing interface uses plain HTML/CSS/JavaScript and built-in SQLite. The unaccepted memory-inspector slice adds Vue, TypeScript and a Vite production build alongside it. The owner's installation will use existing Cloudflare Tunnel infrastructure. One owner-managed ChatGPT connection serves the whole instance for the owner alone. Independent stories retain separate memory and relationship contexts. Application login, ingress access control, and provider authorization remain separate layers.
 
 Public source does not make a running instance or personal story data public. Private research, credentials, runtime data, and third-party artifacts are excluded from version control. Use original synthetic examples in public tests and documentation.
 

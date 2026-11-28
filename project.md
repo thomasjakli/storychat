@@ -44,7 +44,7 @@ Only one owner-managed ChatGPT connection is active per instance. Keep credentia
 
 Use a deterministic fake provider for ordinary development and automated tests. Label sample responses and demonstrations clearly. A fake-provider demonstration does not establish subscription eligibility or live-model quality.
 
-Implementation choice for milestone 2: Node 24 with built-in SQLite, a small HTTP server, and buildless HTML/CSS/JavaScript. SQLite transactions persist story aggregates; no external database, frontend framework, dependencies, vector service, or job service is needed for this prototype. The tested runtime is Node 24.22.1; Node 18 on the development PC is insufficient. [Node SQLite reference](https://nodejs.org/docs/latest-v24.x/api/sqlite.html).
+Implementation choice for milestone 2: Node 24 with built-in SQLite, a small HTTP server, and buildless HTML/CSS/JavaScript. SQLite transactions persist story aggregates. The original prototype needed no external database, frontend framework, vector service, or job service. The unaccepted memory-inspector modernization slice adds Vue, TypeScript and a Vite build alongside the existing interface; it retains SQLite and the existing server. The tested runtime is Node 24.22.1; Node 18 on the development PC is insufficient. [Node SQLite reference](https://nodejs.org/docs/latest-v24.x/api/sqlite.html).
 
 ### Android experience
 
