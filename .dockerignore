@@ -64,3 +64,9 @@ speech-spike/**
 
 !speech-spike/TRANSFORMERS-LICENSE.txt
 !speech-spike/WHISPER-LICENSE.txt
+
+!frontend/
+!frontend/memory/
+!frontend/memory/index.ts
+!vite.config.ts
+!tsconfig.json

@@ -11,9 +11,11 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --include=optional
 
 # Exact runtime sources only. Private files must never enter the build context.
+COPY frontend/ ./frontend/
+COPY vite.config.ts tsconfig.json ./
+RUN npm ci --ignore-scripts --include=optional && npm run typecheck && npm run build && npm prune --omit=dev --ignore-scripts
 COPY speech-spike/ ./speech-spike/
 RUN node speech-spike/prepare-assets.mjs /app/speech-assets
 

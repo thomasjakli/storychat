@@ -416,10 +416,12 @@ function memoryCategory(title,entries,emptyText,preview) {
   }));
   return group;
 }
+let unmountMemoryInspector = null;
 function renderState() {
   const story = state.story, content = $('state-content'), panel=$('state-panel');
   const focus=document.activeElement,focusedEntry=focus?.closest('[data-entry-id]')?.dataset.entryId,focusLabel=focus?.textContent,searchFocused=focus?.id==='memory-filter';
   const scroll=panel.scrollTop;
+  if (unmountMemoryInspector) { unmountMemoryInspector(); unmountMemoryInspector = null; }
   content.replaceChildren();
   const expand=button(memoryView.expanded?'Memory overview':'See all memories','quiet',()=>{
     memoryView.expanded=!memoryView.expanded;renderState();panel.scrollTop=0;
@@ -427,10 +429,16 @@ function renderState() {
   });
   expand.id='memory-expand';expand.setAttribute('aria-expanded',String(memoryView.expanded));content.append(expand);
   if(memoryView.expanded) {
-    const label=el('label','memory-search',t('Filter facts')),search=el('input');
-    search.id='memory-filter';search.type='search';search.placeholder=t('Search stored facts');search.value=memoryView.query;
-    search.addEventListener('input',()=>{memoryView.query=search.value;memoryView.page=0;renderMemoryResults();});
-    label.append(search);content.append(label,el('div','memory-results'));content.lastChild.id='memory-results';renderMemoryResults();
+    const mountPoint=el('div'); content.append(mountPoint);
+    try {
+      unmountMemoryInspector=window.StoryMemoryInspector.mount(mountPoint, {
+        memories: story.memories || [], translate: t, initialQuery: memoryView.query, initialPage: memoryView.page,
+        onQuery: value => { memoryView.query = value; }, onPage: value => { memoryView.page = value; },
+        source: id => { const host=el('div'); mountPoint.append(host); sourceButtons(host,[id]); host.querySelector('button').click(); host.remove(); },
+        pin: entry => mutateMemory(entry.id, {pinned: !entry.pinned}), correct: editMemory, remove: removeMemory
+      });
+    } catch { mountPoint.append(el('p','form-error',t('The server returned an unexpected response. Refresh once your connection is back.'))); }
+
   }
   const scene = el('section', 'state-section'); scene.append(el('h3', '', 'The scene'));
   if (story.scene?.text) {

@@ -39,3 +39,5 @@ Thumbs.db
 
 # Private user-supplied conversation attachments
 /.codex-attachments/
+
+/public/generated/

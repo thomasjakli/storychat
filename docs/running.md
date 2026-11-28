@@ -1,6 +1,6 @@
 # Running the continuity prototype
 
-Use **Node 24** (tested 24.22.1). No dependency installation or build is required. Run from the repository root. The system Node 18 installation on the development PC does not work; its bundled Node 24 executable is available through the desktop runtime. Standard commands below assume `node` resolves to Node 24.
+Use **Node 24** (tested 24.22.1). Install locked dependencies with `npm ci` and build the memory inspector with `npm run build` before starting the server. Repeat the build after frontend changes. `npm start` is for a source checkout with development dependencies; the production container starts Node directly after building and pruning those dependencies. Run from the repository root. The system Node 18 installation on the development PC does not work; its bundled Node 24 executable is available through the desktop runtime. Standard commands below assume `node` resolves to Node 24.
 
 ## Local demo
 
@@ -10,7 +10,7 @@ In PowerShell, choose a unique app password interactively:
 $storychatPassword = Read-Host 'Owner app password (at least 12 characters)' -AsSecureString
 $env:STORYCHAT_PASSWORD = [System.Net.NetworkCredential]::new('', $storychatPassword).Password
 $env:STORYCHAT_PROVIDER = 'fake'
-node app/server.mjs
+npm start
 ```
 
 Open `http://127.0.0.1:8787` on the same computer and enter that app password. Create an original adult character, fictional persona and story. The explicitly labelled fake provider demonstrates favorite-color statements, map promises/delivery, and gratitude; it is a limited deterministic example, not general AI. It makes no network or subscription requests.
@@ -37,7 +37,7 @@ node prototype/cli.mjs models <selected-account-id>
 $env:STORYCHAT_PROVIDER = 'chatgpt'
 $env:STORYCHAT_ACCOUNT_ID = '<selected-account-id>'
 $env:STORYCHAT_MODEL = '<a-model-slug-from-that-catalog>'
-node app/server.mjs
+npm start
 ```
 
 For an existing registration, use `auth <selected-account-id>` instead of creating a new one. Do not paste tokens or callback URLs into chat. Configure one account ID and one model explicitly. ChatGPT is the default mode; missing configuration/sign-in keeps existing stories readable and reports an actionable error. There is no fallback provider or automatic inference retry. Requests use the same owner's ChatGPT allowance. Manage connected sessions and allowance in the provider's settings.
