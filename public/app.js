@@ -599,8 +599,10 @@ $('inspect-close').addEventListener('click', () => { closeInspector(); $('inspec
 $('jump-latest').addEventListener('click', () => { scrollToLatest('smooth'); });
 document.addEventListener('keydown', event => {
   if (!$('state-panel').classList.contains('open')) return;
-  if (event.key === 'Escape' && !$('memory-dialog').open) { closeInspector(); $('inspect-toggle').focus(); }
-  if (event.key === 'Tab' && !$('memory-dialog').open) {
+  // Native dialogs above the inspector own Escape and focus until they close.
+  if (document.querySelector('dialog[open]')) return;
+  if (event.key === 'Escape') { closeInspector(); $('inspect-toggle').focus(); }
+  if (event.key === 'Tab') {
     const focusable = [...$('state-panel').querySelectorAll('button:not(:disabled),a[href],summary,input,textarea,select,[tabindex="0"]')].filter(element => element.offsetParent !== null && element.getClientRects().length && (!element.closest('details:not([open])') || element.tagName==='SUMMARY'));
     const first = focusable[0], last = focusable.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
