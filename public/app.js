@@ -317,10 +317,7 @@ function renderGeneration() {
     status.append(button('Edit latest message', 'quiet', () => openReplacement(generation)), button('Regenerate reply', 'quiet', () => regenerate(generation)));
   }
 }
-function sourceButtons(parent, sources) {
-  for (const [index,source] of (sources||[]).entries()) {
-    const sourceButton=button('↗ Source','source-link',()=>{
-      const fromMemory=$('state-panel').contains(parent);
+function navigateSource(source, fromMemory) {
       const message = $('message-' + source);
       if (!message) {
         const audit = state.story.messages?.find(item => item.id === source && item.superseded);
@@ -343,7 +340,11 @@ function sourceButtons(parent, sources) {
       message.scrollIntoView({block:'center'});
       message.classList.add('flash');
       if(!fromMemory)setTimeout(()=>message.classList.remove('flash'),2500);
-    });sourceButton.setAttribute('aria-label',t('View source message')+((sources?.length||0)>1?' '+(index+1):''));parent.append(sourceButton);
+}
+function sourceButtons(parent, sources) {
+  for (const [index,source] of (sources||[]).entries()) {
+    const sourceButton=button('↗ Source','source-link',()=>navigateSource(source, $('state-panel').contains(parent)));
+    sourceButton.setAttribute('aria-label',t('View source message')+((sources?.length||0)>1?' '+(index+1):''));parent.append(sourceButton);
   }
 }
 function section(title, entries, emptyText, type) {
@@ -434,7 +435,7 @@ function renderState() {
       unmountMemoryInspector=window.StoryMemoryInspector.mount(mountPoint, {
         memories: story.memories || [], translate: t, initialQuery: memoryView.query, initialPage: memoryView.page,
         onQuery: value => { memoryView.query = value; }, onPage: value => { memoryView.page = value; },
-        source: id => { const host=el('div'); mountPoint.append(host); sourceButtons(host,[id]); host.querySelector('button').click(); host.remove(); },
+        source: id => navigateSource(id, true),
         pin: entry => mutateMemory(entry.id, {pinned: !entry.pinned}), correct: editMemory, remove: removeMemory
       });
     } catch { mountPoint.append(el('p','form-error',t('The server returned an unexpected response. Refresh once your connection is back.'))); }
