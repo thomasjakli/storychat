@@ -322,6 +322,19 @@ for (const locale of ['en', 'de'])
           async () => {
             await page.locator('.character-open').first().click();
             await expect(page.locator('#character-view')).toBeVisible();
+            for (const heading of await page.locator('.character-section h2').all()) {
+              expect(
+                await heading.evaluate((node) => node.scrollWidth <= node.clientWidth),
+                `Section heading must fit: ${await heading.textContent()}`,
+              ).toBe(true);
+            }
+            await page
+              .getByRole('heading', {
+                name: locale === 'de' ? 'Charakterbeschreibung' : 'Character definition',
+                exact: true,
+              })
+              .screenshot({ path: info.outputPath('definition-heading.png') });
+            await page.evaluate(() => window.scrollTo(0, 0));
           },
         ],
         [

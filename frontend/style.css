@@ -1235,6 +1235,9 @@ dialog {
   border-top: 1px solid #47504d;
   padding-top: 1rem;
 }
+.character-section h2 {
+  overflow-wrap: anywhere;
+}
 .character-prose {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
