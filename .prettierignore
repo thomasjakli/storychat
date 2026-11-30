@@ -1,0 +1,11 @@
+node_modules
+dist
+data
+analysis
+secrets
+exports
+backups
+package-lock.json
+project.md
+docs
+speech-spike/*LICENSE.txt

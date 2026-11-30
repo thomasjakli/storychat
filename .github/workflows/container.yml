@@ -7,6 +7,14 @@ on:
       - 'app/**'
       - 'prototype/**'
       - 'public/**'
+      - 'frontend/**'
+      - 'shared/**'
+      - 'browser-tests/**'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - 'playwright.config.ts'
+      - 'eslint.config.mjs'
+      - '.prettierrc.json'
       - 'speech-spike/**'
       - 'deploy/**'
       - 'Dockerfile'
@@ -20,6 +28,14 @@ on:
       - 'app/**'
       - 'prototype/**'
       - 'public/**'
+      - 'frontend/**'
+      - 'shared/**'
+      - 'browser-tests/**'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - 'playwright.config.ts'
+      - 'eslint.config.mjs'
+      - '.prettierrc.json'
       - 'speech-spike/**'
       - 'deploy/**'
       - 'Dockerfile'
@@ -51,8 +67,19 @@ jobs:
         with:
           node-version: '24.22.2'
           package-manager-cache: false
-      - name: Install locked image-processing dependency
-        run: npm ci --ignore-scripts
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --include=optional
+      - name: Type, lint and formatting checks
+        run: |
+          npm run typecheck
+          npm run lint
+          npm run format:check
+      - name: Build production UI
+        run: npm run build
+      - name: Browser regressions
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser
       - name: Synthetic application checks
         run: node app/test.mjs
       - name: Synthetic subscription-adapter checks

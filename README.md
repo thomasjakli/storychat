@@ -10,13 +10,14 @@ Milestone 1 personal provider feasibility is complete and pushed. Milestone 2 ha
 
 The app has one owner login and one protected ChatGPT connection. It persists independent stories, source-linked memories, promises, relationships and fictional thoughts. The owner can inspect, correct, pin and remove memories. Explicit fake mode supports development without model calls. No separately billed API route exists. Local command-line onboarding is verified; handoff tests use synthetic credentials. The owner reports successful deployed ChatGPT access. Phone-only provider authorization is not implemented; supported SSH-assisted setup remains available.
 
-Use [running instructions](docs/running.md) for startup, configuration, tests and the real-device checklist. Source checkouts require Node 24 and `npm ci --ignore-scripts --include=optional` to install the locked image-processing dependency. No frontend build is required; published container images include their runtime dependencies.
+Use [running instructions](docs/running.md) for startup, configuration, tests and the real-device checklist. Source checkouts require Node 24 and `npm ci --ignore-scripts --include=optional` to install locked dependencies, then `npm run build` before startup. The Vue 3/TypeScript frontend is built with Vite; published container images include the compiled UI and runtime dependencies.
 
 Follow the [first-deployment guide](docs/first-deployment.md) for Portainer setup, same-owner session handoff and activation. The [container guide](deploy/README.md) and [deployment evidence](docs/deployment-verification.md) explain packaging and verified platform results. Publishing an image does not deploy an owner instance or authorize its provider connection.
 
 ## Documents
 
 - [Project specification](project.md): requirements, scope, milestones, and unresolved decisions.
+- [Architecture and development](docs/architecture.md): module boundaries, build commands, migration scope and verification.
 - [Agent guide](AGENTS.md): responsibilities and development rules.
 - [Prototype guide](prototype/README.md): runtime requirements, commands, local sign-in, and limitations.
 - [Hosting assessment](docs/milestone-1-hosting.md): Android onboarding, credential ownership, Docker, and Tunnel considerations.
@@ -26,7 +27,7 @@ Follow the [first-deployment guide](docs/first-deployment.md) for Portainer setu
 
 ## Deployment direction
 
-The application targets an installable PWA backed by a Docker-hosted server and durable database. The prototype uses a buildless frontend and built-in SQLite. The owner's installation will use existing Cloudflare Tunnel infrastructure. One owner-managed ChatGPT connection serves the whole instance for the owner alone. Independent stories retain separate memory and relationship contexts. Application login, ingress access control, and provider authorization remain separate layers.
+The application targets an installable PWA backed by a Docker-hosted server and durable database. The application uses a Vue 3/TypeScript frontend, Vite builds, and built-in SQLite. The owner's installation will use existing Cloudflare Tunnel infrastructure. One owner-managed ChatGPT connection serves the whole instance for the owner alone. Independent stories retain separate memory and relationship contexts. Application login, ingress access control, and provider authorization remain separate layers.
 
 Public source does not make a running instance or personal story data public. Private research, credentials, runtime data, and third-party artifacts are excluded from version control. Use original synthetic examples in public tests and documentation.
 

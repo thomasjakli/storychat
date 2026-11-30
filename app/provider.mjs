@@ -4,7 +4,12 @@ import { Vault } from '../prototype/vault.mjs';
 import { ChatGPTProvider } from '../prototype/provider.mjs';
 import { ProviderError } from '../prototype/errors.mjs';
 import { loadConnection } from '../prototype/connection.mjs';
-import { outputSchema, validateOutput, thoughtOutputSchema, validateThoughtOutput } from './store.mjs';
+import {
+  outputSchema,
+  validateOutput,
+  thoughtOutputSchema,
+  validateThoughtOutput,
+} from './store.ts';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 export const storyInstructions = `Write the next part of an original collaborative fictional story through the supplied character, and source-linked state proposals as the supplied JSON schema.
@@ -25,108 +30,315 @@ const thoughtInstructions = `Write one short fictional inner thought for the sup
 
 function safeError(error) {
   if (error instanceof ProviderError) return error;
-  return new ProviderError('provider_unavailable', 'Provider unavailable. Check protected runtime permissions, configured account and model, and complete sign-in using the local CLI. No fallback was used.');
+  return new ProviderError(
+    'provider_unavailable',
+    'Provider unavailable. Check protected runtime permissions, configured account and model, and complete sign-in using the local CLI. No fallback was used.',
+  );
 }
 function checkedContext(context) {
-  if (!context || !Array.isArray(context.sourceIds) || !context.sourceIds.length || !context.sourceIds.every(id => typeof id === 'string' && id.length > 0) || !Array.isArray(context.messages)) {
-    throw new ProviderError('invalid_context', 'Story context requires recent messages and permitted source IDs.');
+  if (
+    !context ||
+    !Array.isArray(context.sourceIds) ||
+    !context.sourceIds.length ||
+    !context.sourceIds.every((id) => typeof id === 'string' && id.length > 0) ||
+    !Array.isArray(context.messages)
+  ) {
+    throw new ProviderError(
+      'invalid_context',
+      'Story context requires recent messages and permitted source IDs.',
+    );
   }
   let serialized;
-  try { serialized = JSON.stringify(context); } catch { throw new ProviderError('invalid_context', 'Story context cannot be serialized.'); }
-  if (serialized.length > 128000) throw new ProviderError('context_limit', 'Story context exceeds the prototype limit. No request was sent.');
+  try {
+    serialized = JSON.stringify(context);
+  } catch {
+    throw new ProviderError('invalid_context', 'Story context cannot be serialized.');
+  }
+  if (serialized.length > 128000)
+    throw new ProviderError(
+      'context_limit',
+      'Story context exceeds the prototype limit. No request was sent.',
+    );
   return serialized;
 }
 function fakeTurn(context) {
   checkedContext(context);
-  const user = [...context.messages].reverse().find(message => message.role === 'user');
-  if (!user || !context.sourceIds.includes(user.id)) throw new ProviderError('invalid_context', 'Demo needs a source-linked user message.');
+  const user = [...context.messages].reverse().find((message) => message.role === 'user');
+  if (!user || !context.sourceIds.includes(user.id))
+    throw new ProviderError('invalid_context', 'Demo needs a source-linked user message.');
   const text = String(user.text ?? '');
-  const output = { reply: '', memories: [], threads: [], relationship: [], thoughts: [], scene: null, storyTime: null };
+  const output = {
+    reply: '',
+    memories: [],
+    threads: [],
+    relationship: [],
+    thoughts: [],
+    scene: null,
+    storyTime: null,
+  };
   const sources = [user.id];
-  const color = text.match(/(?:my favou?rite colou?r is|meine lieblingsfarbe ist)\s+([^.!?\n]{1,60})/i);
-  if (color) output.memories.push({ kind: 'fact', key: 'player.favorite_color', text: `Favorite color: ${color[1].trim()}.`, sources });
-  if (/(?:i promise|ich verspreche)/i.test(text) && /(?:map|karte)/i.test(text)) output.threads.push({ key: 'promise.map', text: 'The player promised to bring the map.', status: 'pending', sources });
-  if (/(?:i brought|i have brought|ich habe.*mitgebracht)/i.test(text) && /(?:map|karte)/i.test(text)) {
-    output.memories.push({ kind: 'event', key: 'event.map_arrived', text: 'The player brought the map.', sources });
-    output.threads.push({ key: 'promise.map', text: 'The player brought the promised map.', status: 'completed', sources });
+  const color = text.match(
+    /(?:my favou?rite colou?r is|meine lieblingsfarbe ist)\s+([^.!?\n]{1,60})/i,
+  );
+  if (color)
+    output.memories.push({
+      kind: 'fact',
+      key: 'player.favorite_color',
+      text: `Favorite color: ${color[1].trim()}.`,
+      sources,
+    });
+  if (/(?:i promise|ich verspreche)/i.test(text) && /(?:map|karte)/i.test(text))
+    output.threads.push({
+      key: 'promise.map',
+      text: 'The player promised to bring the map.',
+      status: 'pending',
+      sources,
+    });
+  if (
+    /(?:i brought|i have brought|ich habe.*mitgebracht)/i.test(text) &&
+    /(?:map|karte)/i.test(text)
+  ) {
+    output.memories.push({
+      kind: 'event',
+      key: 'event.map_arrived',
+      text: 'The player brought the map.',
+      sources,
+    });
+    output.threads.push({
+      key: 'promise.map',
+      text: 'The player brought the promised map.',
+      status: 'completed',
+      sources,
+    });
   }
   if (/(?:thank you|danke)/i.test(text)) {
-    output.relationship.push({ key: 'gratitude', text: 'The player expressed gratitude in the conversation.', sources });
-    output.thoughts.push({ key: 'gratitude', text: 'I am glad that my company is appreciated.', sources });
+    output.relationship.push({
+      key: 'gratitude',
+      text: 'The player expressed gratitude in the conversation.',
+      sources,
+    });
+    output.thoughts.push({
+      key: 'gratitude',
+      text: 'I am glad that my company is appreciated.',
+      sources,
+    });
   }
   const state = context.memories ?? context.state?.memories ?? [];
-  const remembered = state.filter(item => !item.deleted).slice(0, 3).map(item => item.text).filter(Boolean);
-  output.reply = 'FAKE DEMO — I am listening.' + (remembered.length ? ' I remember: ' + remembered.join(' ') : '') +
-    (output.threads.some(thread => thread.status === 'completed') ? ' You brought the map; our plan can move forward.' : output.threads.length ? ' I will remember your promise about the map.' : color ? ' I will remember your favorite color.' : ' We can continue the scene together.');
+  const remembered = state
+    .filter((item) => !item.deleted)
+    .slice(0, 3)
+    .map((item) => item.text)
+    .filter(Boolean);
+  output.reply =
+    'FAKE DEMO — I am listening.' +
+    (remembered.length ? ' I remember: ' + remembered.join(' ') : '') +
+    (output.threads.some((thread) => thread.status === 'completed')
+      ? ' You brought the map; our plan can move forward.'
+      : output.threads.length
+        ? ' I will remember your promise about the map.'
+        : color
+          ? ' I will remember your favorite color.'
+          : ' We can continue the scene together.');
   return validateOutput(output, context.sourceIds);
 }
 
 // Asynchronous startup owns the vault lock until close(). No credentials are exposed by this object.
 export async function createProvider(options = {}) {
   const mode = options.mode ?? process.env.STORYCHAT_PROVIDER ?? 'chatgpt';
-  if (mode === 'fake') return { name: 'fake', model: 'fake-story-demo', async generate(context, { onDelta } = {}) {
-    const result = fakeTurn(context); onDelta?.(result.reply); return result;
-  }, async generateThought(context) { checkedContext(context); return validateThoughtOutput({text:'FAKE DEMO � I pause to consider this moment.',sources:context.sourceIds.slice(-1)},context.sourceIds); }, async close() {} };
-  if (mode !== 'chatgpt') throw new ProviderError('invalid_provider', 'Select chatgpt or explicitly select fake demonstration mode.');
-  const dataDirectory = options.dataDirectory ?? process.env.STORYCHAT_DATA_DIR ?? resolve(repository, 'data/provider-spike');
+  if (mode === 'fake')
+    return {
+      name: 'fake',
+      model: 'fake-story-demo',
+      async generate(context, { onDelta } = {}) {
+        const result = fakeTurn(context);
+        onDelta?.(result.reply);
+        return result;
+      },
+      async generateThought(context) {
+        checkedContext(context);
+        return validateThoughtOutput(
+          {
+            text: 'FAKE DEMO � I pause to consider this moment.',
+            sources: context.sourceIds.slice(-1),
+          },
+          context.sourceIds,
+        );
+      },
+      async close() {},
+    };
+  if (mode !== 'chatgpt')
+    throw new ProviderError(
+      'invalid_provider',
+      'Select chatgpt or explicitly select fake demonstration mode.',
+    );
+  const dataDirectory =
+    options.dataDirectory ??
+    process.env.STORYCHAT_DATA_DIR ??
+    resolve(repository, 'data/provider-spike');
   let accountId = options.accountId ?? process.env.STORYCHAT_ACCOUNT_ID;
   let model = options.model ?? process.env.STORYCHAT_MODEL;
   // Explicit environment pairs override saved setup; never combine a partial pair.
   if (!accountId && !model) {
     let saved;
-    try { saved = await loadConnection(dataDirectory); }
-    catch { throw new ProviderError('provider_configuration', 'Saved ChatGPT connection is invalid or unreadable. Run the connection setup again; no fallback was used.'); }
-    if (saved) { accountId = saved.accountId; model = saved.model; }
+    try {
+      saved = await loadConnection(dataDirectory);
+    } catch {
+      throw new ProviderError(
+        'provider_configuration',
+        'Saved ChatGPT connection is invalid or unreadable. Run the connection setup again; no fallback was used.',
+      );
+    }
+    if (saved) {
+      accountId = saved.accountId;
+      model = saved.model;
+    }
   }
-  if (!accountId || !model) throw new ProviderError('provider_configuration', 'Connect ChatGPT using the SSH setup helper, or configure both STORYCHAT_ACCOUNT_ID and STORYCHAT_MODEL.');
-  const vault = options.vault ?? new Vault(dataDirectory, options.keyDirectory ?? process.env.STORYCHAT_KEY_DIR ?? resolve(repository, 'secrets/provider-spike'));
+  if (!accountId || !model)
+    throw new ProviderError(
+      'provider_configuration',
+      'Connect ChatGPT using the SSH setup helper, or configure both STORYCHAT_ACCOUNT_ID and STORYCHAT_MODEL.',
+    );
+  const vault =
+    options.vault ??
+    new Vault(
+      dataDirectory,
+      options.keyDirectory ??
+        process.env.STORYCHAT_KEY_DIR ??
+        resolve(repository, 'secrets/provider-spike'),
+    );
   let readyResolve, readyReject, release;
-  const ready = new Promise((resolveReady, rejectReady) => { readyResolve = resolveReady; readyReject = rejectReady; });
-  const closing = new Promise(resolveClose => { release = resolveClose; });
+  const ready = new Promise((resolveReady, rejectReady) => {
+    readyResolve = resolveReady;
+    readyReject = rejectReady;
+  });
+  const closing = new Promise((resolveClose) => {
+    release = resolveClose;
+  });
   const lifetime = vault.locked(async () => {
     try {
       const data = await vault.load();
       const account = data.accounts[accountId];
-      if (!account?.access_token || !account?.refresh_token) throw new ProviderError('sign_in_required', 'Complete local CLI sign-in for the configured account before starting ChatGPT mode.');
-      const connection = new ChatGPTProvider(account, async replacement => { data.accounts[accountId] = replacement; await vault.save(data); }, options.fetcher);
+      if (!account?.access_token || !account?.refresh_token)
+        throw new ProviderError(
+          'sign_in_required',
+          'Complete local CLI sign-in for the configured account before starting ChatGPT mode.',
+        );
+      const connection = new ChatGPTProvider(
+        account,
+        async (replacement) => {
+          data.accounts[accountId] = replacement;
+          await vault.save(data);
+        },
+        options.fetcher,
+      );
       const models = await connection.listModels();
-      if (!models.some(candidate => candidate.slug === model)) throw new ProviderError('model_unavailable', 'Configured model is not in the selected account catalog. Choose a listed model explicitly.');
+      if (!models.some((candidate) => candidate.slug === model))
+        throw new ProviderError(
+          'model_unavailable',
+          'Configured model is not in the selected account catalog. Choose a listed model explicitly.',
+        );
       readyResolve(connection);
       await closing;
-    } catch (error) { readyReject(safeError(error)); throw error; }
+    } catch (error) {
+      readyReject(safeError(error));
+      throw error;
+    }
   });
-  lifetime.catch(error => readyReject(safeError(error)));
+  lifetime.catch((error) => readyReject(safeError(error)));
   let connection;
-  try { connection = await ready; }
-  catch (error) { release(); await lifetime.catch(() => {}); throw safeError(error); }
-  let closed = false, active = null;
+  try {
+    connection = await ready;
+  } catch (error) {
+    release();
+    await lifetime.catch(() => {});
+    throw safeError(error);
+  }
+  let closed = false,
+    active = null;
   return {
-    name: 'chatgpt', model,
+    name: 'chatgpt',
+    model,
     async generate(context, { onDelta } = {}) {
       if (closed) throw new ProviderError('provider_closed', 'Provider is closed.');
-      if (active) throw new ProviderError('provider_busy', 'Another story turn is running. Wait for it to finish.');
+      if (active)
+        throw new ProviderError(
+          'provider_busy',
+          'Another story turn is running. Wait for it to finish.',
+        );
       const content = checkedContext(context);
-      active = connection.generateStructured({ model, input: [{ role: 'user', content }], sourceIds: context.sourceIds,
-        instructions: storyInstructions, schema: outputSchema, validate: (text, sources) => {
-          let parsed; try { parsed = JSON.parse(text); } catch { throw new ProviderError('invalid_output', 'Provider JSON was invalid; no story state was applied.'); }
-          try { return validateOutput(parsed, sources); }
-          catch { throw new ProviderError('invalid_output', 'Provider state failed schema or source validation; no story state was applied.'); }
-        }, onDelta });
-      try { return await active; } catch (error) { throw safeError(error); } finally { active = null; }
+      active = connection.generateStructured({
+        model,
+        input: [{ role: 'user', content }],
+        sourceIds: context.sourceIds,
+        instructions: storyInstructions,
+        schema: outputSchema,
+        validate: (text, sources) => {
+          let parsed;
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            throw new ProviderError(
+              'invalid_output',
+              'Provider JSON was invalid; no story state was applied.',
+            );
+          }
+          try {
+            return validateOutput(parsed, sources);
+          } catch {
+            throw new ProviderError(
+              'invalid_output',
+              'Provider state failed schema or source validation; no story state was applied.',
+            );
+          }
+        },
+        onDelta,
+      });
+      try {
+        return await active;
+      } catch (error) {
+        throw safeError(error);
+      } finally {
+        active = null;
+      }
     },
     async generateThought(context) {
       if (closed) throw new ProviderError('provider_closed', 'Provider is closed.');
-      if (active) throw new ProviderError('provider_busy', 'Another story request is running. Wait for it to finish.');
-      const content=checkedContext(context);
-      active=connection.generateStructured({model,input:[{role:'user',content}],sourceIds:context.sourceIds,instructions:thoughtInstructions,schema:thoughtOutputSchema,validate:(text,sources)=>{
-        try{return validateThoughtOutput(JSON.parse(text),sources);}catch{throw new ProviderError('invalid_output','Thought output failed validation; no block was added.');}
-      }});
-      try{return await active;}catch(error){throw safeError(error);}finally{active=null;}
+      if (active)
+        throw new ProviderError(
+          'provider_busy',
+          'Another story request is running. Wait for it to finish.',
+        );
+      const content = checkedContext(context);
+      active = connection.generateStructured({
+        model,
+        input: [{ role: 'user', content }],
+        sourceIds: context.sourceIds,
+        instructions: thoughtInstructions,
+        schema: thoughtOutputSchema,
+        validate: (text, sources) => {
+          try {
+            return validateThoughtOutput(JSON.parse(text), sources);
+          } catch {
+            throw new ProviderError(
+              'invalid_output',
+              'Thought output failed validation; no block was added.',
+            );
+          }
+        },
+      });
+      try {
+        return await active;
+      } catch (error) {
+        throw safeError(error);
+      } finally {
+        active = null;
+      }
     },
     async close() {
       closed = true;
       if (active) await active.catch(() => {});
-      release(); await lifetime.catch(() => {});
-    }
+      release();
+      await lifetime.catch(() => {});
+    },
   };
 }
