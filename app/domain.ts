@@ -4,6 +4,8 @@ import type {
   Generation,
   Message,
   StateEntry,
+  MemoryEntry,
+  ThreadEntry,
   Story,
   ThoughtRequest,
   WritingControls,
@@ -76,6 +78,8 @@ export interface StoredEntry extends StateEntry {
   ownerRevision?: number;
   originSources?: string[];
 }
+export type StoredMemory = StoredEntry & MemoryEntry;
+export type StoredThread = StoredEntry & ThreadEntry;
 export interface Suppression {
   key: string;
   text: string;
@@ -89,8 +93,8 @@ export interface Scene {
 }
 export interface Snapshot {
   scene: Scene | null;
-  memories: StoredEntry[];
-  threads: StoredEntry[];
+  memories: StoredMemory[];
+  threads: StoredThread[];
   relationship: StoredEntry[];
   thoughts: StoredEntry[];
   summary: string;
@@ -187,6 +191,10 @@ export interface MediaAsset {
   meta: MediaRecord;
   image: string;
   thumbnail: string;
+}
+/** Image validation does not establish historical metadata timestamps. */
+export interface DecodedMediaAsset extends Omit<MediaAsset, 'meta'> {
+  meta: Omit<MediaRecord, 'createdAt'> & { createdAt?: unknown };
 }
 export interface MediaBundle {
   format: 'storychat-media';

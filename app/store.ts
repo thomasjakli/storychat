@@ -18,6 +18,7 @@ import type {
   CharacterQuery,
 } from './domain.ts';
 import { validateOutput, validateThoughtOutput } from './model-output.ts';
+import type { StateProposal } from './model-output.ts';
 export {
   outputSchema,
   thoughtOutputSchema,
@@ -28,7 +29,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { normalizeStory, snapshotStory } from './story-state.ts';
+import {
+  normalizeStory,
+  snapshotStory,
+  restoreGeneratedState,
+  filterDerivedState,
+} from './story-state.ts';
 import { selectContext } from './context.ts';
 import { buildTimeline, TIMELINE_VERSION } from './timeline.ts';
 
@@ -649,15 +655,15 @@ export class Store {
         memory.text = text(changes.text);
         memory.corrected = true;
         memory.conflict = false;
-        for (const category of ['threads', 'relationship', 'thoughts'] as const)
-          story[category] = story[category].filter(
-            (r) =>
-              !originals.some(
-                (m) =>
-                  normalized(r.key) === normalized(m.key) ||
-                  normalized(r.text).includes(normalized(m.text)),
-              ),
-          );
+        filterDerivedState(
+          story,
+          (r) =>
+            !originals.some(
+              (m) =>
+                normalized(r.key) === normalized(m.key) ||
+                normalized(r.text).includes(normalized(m.text)),
+            ),
+        );
         if (
           story.scene &&
           originals.some((m) =>
@@ -685,12 +691,12 @@ export class Store {
         reason: 'deletion',
       });
       story.memories = story.memories.filter((m) => m.id !== memoryId);
-      for (const category of ['threads', 'relationship', 'thoughts'] as const)
-        story[category] = story[category].filter(
-          (entry) =>
-            normalized(entry.key) !== normalized(memory.key) &&
-            !normalized(entry.text).includes(normalized(memory.text)),
-        );
+      filterDerivedState(
+        story,
+        (entry) =>
+          normalized(entry.key) !== normalized(memory.key) &&
+          !normalized(entry.text).includes(normalized(memory.text)),
+      );
       if (
         story.scene &&
         normalized(`${story.scene!.text} ${story.scene!.fictionalTime}`).includes(
@@ -852,42 +858,7 @@ export class Store {
         );
       const original = story.messages.find((m) => m.id === target.userMessageId);
       check(original, 'Source turn missing.');
-      const ownerMemories = story.memories
-        .filter((m) => m.ownerRevision && m.ownerRevision > target.revision)
-        .map(copy);
-      Object.assign(story, snapshotStory(target.baseSnapshot));
-      for (const memory of ownerMemories) {
-        story.memories = story.memories.filter(
-          (m) =>
-            m.id !== memory.id &&
-            !(memory.corrected && normalized(m.key) === normalized(memory.key)),
-        );
-        story.memories.push(memory);
-      }
-      const suppressed = (entry: { key: string; text: string }) =>
-        story.suppression.some(
-          (s) =>
-            normalized(entry.key) === normalized(s.key) || normalized(entry.text).includes(s.text),
-        );
-      // Corrections may survive their old-value suppression, but explicit deletion
-      // always wins, including corrected facts restored from a pre-turn snapshot.
-      const deleted = (entry: { key: string; text: string }) =>
-        story.suppression.some(
-          (s) =>
-            s.reason === 'deletion' &&
-            (normalized(entry.key) === normalized(s.key) ||
-              normalized(entry.text).includes(s.text)),
-        );
-      story.memories = story.memories.filter((m) => !deleted(m) && (m.corrected || !suppressed(m)));
-      for (const category of ['threads', 'relationship', 'thoughts'] as const)
-        story[category] = story[category].filter((entry) => !suppressed(entry));
-      if (
-        story.scene &&
-        story.suppression.some((s) =>
-          normalized(story.scene!.text + ' ' + story.scene!.fictionalTime).includes(s.text),
-        )
-      )
-        story.scene = null;
+      Object.assign(story, restoreGeneratedState(story, target.baseSnapshot, target.revision));
       for (const message of story.messages)
         if (message.id === target.userMessageId || message.generationId === target.id)
           message.superseded = true;
@@ -935,7 +906,8 @@ export class Store {
         throw error('conflict', 'Generation is no longer pending.');
       if (generation.revision !== story.revision)
         throw error('conflict', 'Story changed while the reply was being generated.');
-      const output = validateOutput(result, generation.context!.sourceIds);
+      check(generation.context, 'Pending generation context missing.');
+      const output = validateOutput(result, generation.context.sourceIds);
       const suppressed = (entry: { key: string; text: string }) =>
         story.suppression.some(
           (s) =>
@@ -965,30 +937,31 @@ export class Store {
         }
       for (const memory of story.memories)
         memory.conflict = memory.kind === 'fact' && facts.get(normalized(memory.key))!.size > 1;
-      for (const category of ['threads', 'relationship', 'thoughts'] as const)
-        for (const proposal of output[category]) {
+      const applyProposals = <T extends StateProposal & { status?: string }>(
+        entries: (T & { id: string; revision: number; originSources?: string[] })[],
+        proposals: T[],
+        threads = false,
+      ) => {
+        for (const proposal of proposals) {
           if (suppressed(proposal)) continue;
-          const existing = story[category].find(
-            (m) => normalized(m.key) === normalized(proposal.key),
-          );
-          if (
-            category === 'threads' &&
-            existing &&
-            existing.status !== 'pending' &&
-            (proposal as { status?: string }).status === 'pending'
-          )
+          const existing = entries.find((m) => normalized(m.key) === normalized(proposal.key));
+          if (threads && existing && existing.status !== 'pending' && proposal.status === 'pending')
             continue;
           if (existing) {
-            if (category === 'threads') existing.originSources ??= copy(existing.sources);
+            if (threads) existing.originSources ??= copy(existing.sources);
             Object.assign(existing, proposal, { revision });
           } else
-            story[category].push({
+            entries.push({
               ...proposal,
-              ...(category === 'threads' ? { originSources: copy(proposal.sources) } : {}),
+              ...(threads ? { originSources: copy(proposal.sources) } : {}),
               id: id(),
               revision,
             });
         }
+      };
+      applyProposals(story.threads, output.threads, true);
+      applyProposals(story.relationship, output.relationship);
+      applyProposals(story.thoughts, output.thoughts);
       if (
         output.scene &&
         !story.suppression.some((s) =>
@@ -1097,7 +1070,8 @@ export class Store {
       if (request.status === 'completed') return;
       if (request.status !== 'pending' || request.revision !== story.revision)
         throw error('conflict', 'Thought request is stale.');
-      const output = validateThoughtOutput(result, request.context!.sourceIds);
+      check(request.context, 'Pending thought context missing.');
+      const output = validateThoughtOutput(result, request.context.sourceIds);
       check(
         !story.suppression.some(
           (s) => s.reason === 'deletion' && normalized(output.text).includes(s.text),

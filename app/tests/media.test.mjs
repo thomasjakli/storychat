@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile, lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { MediaStore, collectMediaReferences, MAX_UPLOAD_BYTES } from '../media.ts';
 import { exportBundle, stageBundle } from '../media-transfer.ts';
 import { Store } from '../store.ts';
+import { exportData } from '../transfer.ts';
 import { backupDatabase, restoreDatabase } from '../backup.ts';
 const fixture = () =>
   sharp({ create: { width: 90, height: 140, channels: 3, background: '#628090' } })
@@ -52,7 +53,19 @@ test('media bundle restore checks checksums, missing references and rolls back s
     const source = new MediaStore(join(root, 'source')),
       target = new MediaStore(join(root, 'target'));
     const cover = await source.upload(await fixture());
-    const bundle = await exportBundle({ library: [{ cover: cover.id }] }, source);
+    const store = new Store(':memory:');
+    let data;
+    try {
+      store.createCharacter({
+        name: 'Synthetic keeper',
+        definition: 'Synthetic adult.',
+        cover: cover.id,
+      });
+      data = exportData(store);
+    } finally {
+      store.close();
+    }
+    const bundle = await exportBundle(data, source);
     const damaged = structuredClone(bundle);
     damaged.assets[0].meta.checksum = '0'.repeat(64);
     await assert.rejects(stageBundle(damaged, target));
@@ -91,6 +104,17 @@ test('offline backup restores synthetic media and data to an isolated database',
       (await new MediaStore(join(root, 'restored-media')).metadata(cover.id)).checksum,
       cover.checksum,
     );
+    const invalid = JSON.parse(await readFile(backup, 'utf8'));
+    invalid.data.library[0].data.name = 'x'.repeat(101);
+    const invalidBackup = join(root, 'invalid.json'),
+      invalidDest = join(root, 'invalid.sqlite'),
+      invalidMedia = join(root, 'invalid-media');
+    await writeFile(invalidBackup, JSON.stringify(invalid));
+    await assert.rejects(restoreDatabase(invalidBackup, invalidDest, invalidMedia), {
+      code: 'invalid',
+    });
+    await assert.rejects(lstat(invalidDest), { code: 'ENOENT' });
+    await assert.rejects(lstat(invalidMedia), { code: 'ENOENT' });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

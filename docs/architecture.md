@@ -37,6 +37,12 @@ Vue components, shared contracts and application modules (including SQLite, cont
 
 Only the established provider adapter/setup runtime remains JavaScript. Its behavior and authorization flow are unchanged; the adapter import follows the renamed store. No disabled TypeScript checks, loader dependency, duplicate implementation or new production dependency was introduced. Runtime validation and deterministic failure/recovery tests remain authoritative for untrusted data and legacy formats.
 
+Transfer envelopes keep notebook data and assets typed as `unknown` until validated. Notebook staging validates the portable data before installing media, including offline restore. Item validation returns an exactly-one-item contract and decoded assets; HTTP preview/import consume that result rather than treating an envelope as proof of validity. Media installation still checks capacity, references and collisions, and database failures retain staged-media rollback.
+
+Application memory entries require a kind and thread entries require a status. Generic state-entry types remain available for shared presentation and evidence selection. Historical request contexts remain optional because completed ledgers may have been compacted; pending-turn/thought completion checks context explicitly before validating output. Compile-only contract tests run with the normal type check.
+
+`restoreGeneratedState` is the pure regeneration policy: it restores a snapshot, reapplies later owner memory edits and pins, and applies correction/deletion suppression without mutating its inputs. It receives only current memories and suppression rules. The store retains transaction ownership, request replay checks, transcript superseding, thought invalidation and generation scheduling.
+
 ## Commands
 
 Use Node 24 from the repository root:

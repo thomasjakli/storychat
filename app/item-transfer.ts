@@ -1,5 +1,5 @@
 import type { Store } from './store.ts';
-import type { DefinitionKind } from './domain.ts';
+import type { DefinitionKind, TransferData } from './domain.ts';
 import type { Definition } from '../shared/contracts.ts';
 import { validateTransfer } from './transfer.ts';
 import { characterFields, personaFields } from './store.ts';
@@ -15,13 +15,17 @@ const invalid = () => {
 
 // This is the data portion of the existing media-aware notebook envelope.
 // Dedicated routes distinguish additive item transfer from collision-safe restore.
-export function validateItem(input: unknown) {
+export interface ItemTransferData extends Omit<TransferData, 'library' | 'stories'> {
+  library: [TransferData['library'][number]];
+  stories: [];
+}
+export function validateItem(input: unknown): ItemTransferData {
   const data = validateTransfer(input);
   if (data.library.length !== 1 || data.stories.length !== 0) invalid();
   const { type, data: record } = data.library[0];
   if (!record.name.trim() || (!record.definition.trim() && !(type === 'character' && record.draft)))
     invalid();
-  return data;
+  return { ...data, library: [data.library[0]], stories: [] };
 }
 
 export function exportItem(store: Store, type: DefinitionKind, id: string) {

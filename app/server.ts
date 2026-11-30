@@ -17,10 +17,9 @@ import { fileURLToPath } from 'node:url';
 import { Store } from './store.ts';
 import {
   exportBundle,
-  splitBundle,
   stageBundle,
   validateItemBundle,
-  stageItemBundle,
+  stageValidatedItemBundle,
 } from './media-transfer.ts';
 import {
   MediaStore,
@@ -28,8 +27,8 @@ import {
   MAX_MEDIA_BACKUP_BYTES,
   collectMediaReferences,
 } from './media.ts';
-import { exportData, importData, MAX_TRANSFER_BYTES, validateTransfer } from './transfer.ts';
-import { validateItem, exportItem, importItem } from './item-transfer.ts';
+import { exportData, importData, MAX_TRANSFER_BYTES } from './transfer.ts';
+import { exportItem, importItem } from './item-transfer.ts';
 import { createProvider } from './provider.mjs';
 import { protectDirectory } from '../prototype/vault.mjs';
 import { acquireRuntimeLock } from '../prototype/runtime-lock.mjs';
@@ -286,7 +285,6 @@ export function createApplication({
           importing = true;
           try {
             const value = await body(req, media ? MAX_MEDIA_BACKUP_BYTES : MAX_TRANSFER_BYTES);
-            validateTransfer(splitBundle(value).data);
             const staged = await stageBundle(value, media);
             try {
               return send(res, 201, importData(store, staged.data));
@@ -306,11 +304,9 @@ export function createApplication({
         }
         if (req.method === 'POST' && ['/api/items/preview', '/api/items/import'].includes(path)) {
           const value = await body(req, media ? MAX_MEDIA_BACKUP_BYTES : MAX_TRANSFER_BYTES);
-          validateItem(splitBundle(value).data);
-          await validateItemBundle(value, media);
+          const bundle = await validateItemBundle(value, media);
           if (path.endsWith('/preview')) {
-            const bundle = splitBundle(value),
-              entry = bundle.data.library[0],
+            const entry = bundle.data.library[0],
               asset = bundle.assets.find(
                 (a: { meta: { id: string }; thumbnail: string }) => a.meta.id === entry.data.cover,
               );
@@ -326,7 +322,7 @@ export function createApplication({
           }
           if (queue.active)
             throw fail('conflict', 'Wait for generation to finish before importing.');
-          const staged = await stageItemBundle(value, media);
+          const staged = await stageValidatedItemBundle(bundle, media);
           try {
             return send(res, 201, importItem(store, staged.data));
           } catch (error) {

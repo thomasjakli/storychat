@@ -1,4 +1,4 @@
-import type { MediaRecord, MediaAsset } from './domain.ts';
+import type { MediaRecord, MediaAsset, DecodedMediaAsset } from './domain.ts';
 import type { OutputInfo } from 'sharp';
 import sharp from 'sharp';
 import { randomUUID, createHash } from 'node:crypto';
@@ -178,16 +178,23 @@ export class MediaStore {
     candidate: unknown,
     required: Set<string> | undefined,
     options: { validateOnly: true },
-  ): Promise<{ validated: boolean }>;
+  ): Promise<{ validated: true; assets: DecodedMediaAsset[] }>;
   restoreAssets(
     candidate: unknown,
     required?: Set<string>,
     options?: { validateOnly?: false },
   ): Promise<{ created: string[]; rollback: () => Promise<void> }>;
-  async restoreAssets(candidate: unknown, required?: Set<string>, { validateOnly = false } = {}) {
+  async restoreAssets(
+    candidate: unknown,
+    required?: Set<string>,
+    { validateOnly = false } = {},
+  ): Promise<
+    | { validated: true; assets: DecodedMediaAsset[] }
+    | { created: string[]; rollback: () => Promise<void> }
+  > {
     return this.exclusive(async () => {
       // Candidate typing is local to validation; every original runtime guard remains.
-      const assets = candidate as MediaAsset[];
+      const assets = structuredClone(candidate) as MediaAsset[];
       if (!Array.isArray(assets) || assets.length > 2000) fail('Invalid media backup.');
       const seen = new Set<string>(),
         validated = [];
@@ -249,7 +256,7 @@ export class MediaStore {
         ([...required].some((id) => !seen.has(id)) || [...seen].some((id) => !required.has(id)))
       )
         fail('Backup media references do not match.');
-      if (validateOnly) return { validated: true };
+      if (validateOnly) return { validated: true as const, assets };
       const created: string[] = [];
       try {
         for (const { m, image, thumb } of validated) {

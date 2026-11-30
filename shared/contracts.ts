@@ -55,6 +55,12 @@ export interface StateEntry {
   corrected?: boolean;
   conflict?: boolean;
 }
+export interface MemoryEntry extends StateEntry {
+  kind: 'fact' | 'belief' | 'event';
+}
+export interface ThreadEntry extends StateEntry {
+  status: 'pending' | 'completed' | 'cancelled' | 'superseded';
+}
 export type RequestStatus =
   'pending' | 'completed' | 'failed' | 'interrupted' | 'cancelled' | 'superseded';
 export interface Generation {
@@ -86,8 +92,8 @@ export interface Story {
   revision: number;
   controls: WritingControls;
   messages: Message[];
-  memories: StateEntry[];
-  threads: StateEntry[];
+  memories: MemoryEntry[];
+  threads: ThreadEntry[];
   relationship: StateEntry[];
   thoughts: StateEntry[];
   scene: { text: string; fictionalTime: string; sources: string[] } | null;

@@ -1,10 +1,11 @@
 import type {
   StoredStory,
   StoredEntry,
+  StoredMemory,
+  StoredThread,
   SelectedContext,
   BaseContext,
   TimelinePoint,
-  StateCategory,
 } from './domain.ts';
 // Durable state is not a prompt. Select evidence without mutating stored records.
 import { timelineContext, evidenceTimes, RELATIVE_ORIGIN_LABEL } from './timeline.ts';
@@ -29,21 +30,23 @@ export function selectContext(
   base: BaseContext,
   replySourceId?: string,
 ): SelectedContext {
-  // Populated below before the context is returned.
-  const context = base as SelectedContext;
   const clock = timelineContext(story);
+  const context: SelectedContext = {
+    ...base,
+    sourceIds: [],
+    timeline: {
+      current: clock.current,
+      evidence: [],
+      evidenceLimit: 64,
+      coverage: 'narrative-day-inference',
+      historicalEvidence: recallTimeEvidence(story, clock, base.messages.at(-1)?.text ?? ''),
+    },
+  };
   const storedEntries = new Map(
     (['threads', 'memories', 'relationship'] as const).flatMap((k) =>
       story[k].map((e) => [e.id, e]),
     ),
   );
-  context.timeline = {
-    current: clock.current,
-    evidence: [],
-    evidenceLimit: 64,
-    coverage: 'narrative-day-inference',
-    historicalEvidence: recallTimeEvidence(story, clock, context.messages.at(-1)?.text ?? ''),
-  };
   while (Buffer.byteLength(JSON.stringify(context.timeline.historicalEvidence)) > 8000)
     context.timeline.historicalEvidence.pop();
   context.timeline.activityStartSourceId = activityStartSource(
@@ -128,25 +131,38 @@ export function selectContext(
     for (const word of sceneTokens) if (!stopwords.has(word) && words.has(word)) value += 1;
     return value;
   };
-  const candidates: {
-    category: StateCategory;
-    entry: StoredEntry;
-    index: number;
-    score: number;
-    pending: boolean;
-  }[] = [];
-  for (const category of ['memories', 'threads', 'relationship', 'thoughts'] as const) {
-    story[category].forEach((entry, index) => {
-      if (mandatory.has(entry)) return;
-      candidates.push({
-        category,
-        entry,
-        index,
-        score: score(entry),
-        pending: category === 'threads' && entry.status === 'pending',
-      });
-    });
-  }
+  type Candidate = (
+    | { category: 'memories'; entry: StoredMemory }
+    | { category: 'threads'; entry: StoredThread }
+    | { category: 'relationship' | 'thoughts'; entry: StoredEntry }
+  ) & { index: number; score: number; pending: boolean };
+  const rank = <T extends StoredEntry>(entry: T, index: number) => ({
+    entry,
+    index,
+    score: score(entry),
+    pending: false,
+  });
+  const candidates: Candidate[] = [
+    ...story.memories
+      .map((entry, index) => ({
+        ...rank(entry, index),
+        category: 'memories' as const,
+      }))
+      .filter(({ entry }) => !mandatory.has(entry)),
+    ...story.threads.map((entry, index) => ({
+      ...rank(entry, index),
+      category: 'threads' as const,
+      pending: entry.status === 'pending',
+    })),
+    ...story.relationship.map((entry, index) => ({
+      ...rank(entry, index),
+      category: 'relationship' as const,
+    })),
+    ...story.thoughts.map((entry, index) => ({
+      ...rank(entry, index),
+      category: 'thoughts' as const,
+    })),
+  ];
   for (const m of story.messages
     .filter((m) => m.kind === 'thought' && !m.superseded && m.sources?.length)
     .slice(-8)) {
@@ -174,20 +190,15 @@ export function selectContext(
       (b.entry.revision ?? 0) - (a.entry.revision ?? 0) ||
       b.index - a.index,
   );
-  const selected = new Set(mandatory);
-  const factGroups = new Map<string, StoredEntry[]>();
+  const selected = new Set<StoredEntry>(mandatory);
+  const factGroups = new Map<string, StoredMemory[]>();
   for (const m of story.memories)
     if (m.kind === 'fact') {
       const key = normalize(m.key);
       if (!factGroups.has(key)) factGroups.set(key, []);
       factGroups.get(key)!.push(m);
     }
-  for (const candidate of candidates) {
-    if (selected.has(candidate.entry)) continue;
-    const entries =
-      candidate.category === 'memories' && candidate.entry.kind === 'fact'
-        ? factGroups.get(normalize(candidate.entry.key))!.filter((entry) => !selected.has(entry))
-        : [candidate.entry];
+  const selectEntries = <T extends StoredEntry>(entries: T[], target: T[]) => {
     const projected = entries.map(project);
     // Conservative additive accounting includes every possible new whitelist ID,
     // even duplicates. Avoid serializing the full prompt for every stored record.
@@ -201,11 +212,25 @@ export function selectContext(
       .join(',');
     const characters = addition.length,
       bytes = Buffer.byteLength(addition);
-    if (characters > remainingCharacters || bytes > remainingBytes) continue;
-    context[candidate.category].push(...projected);
+    if (characters > remainingCharacters || bytes > remainingBytes) return;
+    target.push(...projected);
     remainingCharacters -= characters;
     remainingBytes -= bytes;
     for (const entry of entries) selected.add(entry);
+  };
+  for (const candidate of candidates) {
+    if (selected.has(candidate.entry)) continue;
+    if (candidate.category === 'memories') {
+      const entries =
+        candidate.entry.kind === 'fact'
+          ? factGroups.get(normalize(candidate.entry.key))!.filter((entry) => !selected.has(entry))
+          : [candidate.entry];
+      selectEntries(entries, context.memories);
+    } else if (candidate.category === 'threads') {
+      selectEntries([candidate.entry], context.threads);
+    } else {
+      selectEntries([candidate.entry], context[candidate.category]);
+    }
   }
   context.summary = [
     ...context.memories.map((m) => `[${m.kind}${m.conflict ? ', conflicting' : ''}] ${m.text}`),
