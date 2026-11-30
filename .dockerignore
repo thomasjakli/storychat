@@ -74,3 +74,5 @@ speech-spike/**
 !app/model-output.ts
 
 !app/domain.ts
+
+!app/story-state.ts

@@ -3,6 +3,7 @@ import type { Generation, ReplacementAttempt, Story, TurnAttempt } from '../../s
 import { isGenerating } from '../../shared/contracts.ts';
 import { ApiError, errorMessage } from '../../shared/errors.ts';
 import { useApplication } from './useApplication.ts';
+import { createStoryUpdates } from '../services/storyUpdates.ts';
 export function requestId(): string {
   return [...crypto.getRandomValues(new Uint8Array(16))]
     .map((n) => n.toString(16).padStart(2, '0'))
@@ -31,6 +32,13 @@ export function useStory(id: string) {
   let alive = true,
     timer: ReturnType<typeof setTimeout> | undefined;
   const valid = () => alive && current() && app.story.value?.id === id;
+  const updates = createStoryUpdates(
+    () => story.value,
+    (value) => {
+      app.story.value = value;
+    },
+    valid,
+  );
   function persistDraft() {
     if (!app.session.value?.authenticated) return;
     app.drafts.write('reply:' + id, draft.value);
@@ -47,10 +55,10 @@ export function useStory(id: string) {
     if (valid()) timer = setTimeout(() => void refresh(), delay);
   }
   async function refresh() {
+    const update = updates.beginRead();
     try {
       const value = await app.api.request<Story>('/api/stories/' + id);
-      if (!valid()) return;
-      app.story.value = value;
+      if (!update.accept(value)) return;
       if (attempt.value && value.generations.some((g) => g.requestId === attempt.value?.requestId))
         attempt.value = null;
       if (
@@ -60,7 +68,7 @@ export function useStory(id: string) {
         unknownThought.value = null;
       schedule(isGenerating(value) ? 1100 : 4500);
     } catch (error) {
-      if (valid()) {
+      if (update.current()) {
         app.notify(errorMessage(error), true);
         schedule(5000);
       }
@@ -98,7 +106,8 @@ export function useStory(id: string) {
   }
   async function mutate(path: string, method: string, body?: unknown) {
     const updated = await app.api.request<Story>('/api/stories/' + id + path, method, body);
-    if (valid()) app.story.value = updated;
+    updates.mutation(updated);
+    if (valid()) schedule(isGenerating(story.value) ? 1100 : 4500);
     return updated;
   }
   async function replace(generation: Generation, text?: string) {

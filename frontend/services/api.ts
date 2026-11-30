@@ -37,6 +37,12 @@ export function createApi(onUnauthorized: () => void, fetcher: typeof fetch = fe
           'The server returned an unexpected response. Refresh once your connection is back.',
         );
       }
+      if (current !== epoch)
+        throw new ApiError(
+          'stale_session',
+          0,
+          'The notebook was locked. Open it again to continue.',
+        );
       if (!response.ok) {
         if (response.status === 401 && path !== '/api/login') onUnauthorized();
         const code =
@@ -51,12 +57,6 @@ export function createApi(onUnauthorized: () => void, fetcher: typeof fetch = fe
             : 'unknown';
         throw new ApiError(code, response.status);
       }
-      if (current !== epoch)
-        throw new ApiError(
-          'stale_session',
-          0,
-          'The notebook was locked. Open it again to continue.',
-        );
       return value as T;
     },
   };

@@ -327,3 +327,36 @@ test('correction prunes old fact text copied into every derived state category',
   assert.equal(corrected.scene, null);
   assert.match(corrected.summary, /harbor/);
 });
+
+test('non-string model enums are rejected atomically and leave an exportable story', async (t) => {
+  const { exportData } = await import('../transfer.ts');
+  const f = fixture(t);
+  for (const [category, field, invalid] of [
+    ['memories', 'kind', ['fact']],
+    ['memories', 'kind', {}],
+    ['memories', 'kind', null],
+    ['threads', 'status', ['pending']],
+    ['threads', 'status', {}],
+    ['threads', 'status', null],
+  ]) {
+    const begun = f.store.beginTurn(f.story.id, {
+      requestId: crypto.randomUUID(),
+      text: 'Synthetic enum evidence.',
+    });
+    const proposal = {
+      key: 'review.enum',
+      text: 'Synthetic proposal.',
+      sources: [begun.generation.userMessageId],
+      [field]: invalid,
+    };
+    const output = { ...empty(), [category]: [proposal] };
+    const before = f.store.getStory(f.story.id);
+    assert.throws(() => validateOutput(output, begun.context.sourceIds), { code: 'invalid' });
+    assert.throws(() => f.store.finishTurn(f.story.id, begun.generation.id, output), {
+      code: 'invalid',
+    });
+    assert.deepEqual(f.store.getStory(f.story.id), before);
+    f.store.failTurn(f.story.id, begun.generation.id);
+    assert.doesNotThrow(() => exportData(f.store));
+  }
+});

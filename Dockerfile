@@ -27,7 +27,7 @@ RUN npm ci --omit=dev --ignore-scripts --include=optional
 COPY speech-spike/ ./speech-spike/
 RUN node speech-spike/prepare-assets.mjs /app/speech-assets
 
-COPY app/server.ts app/config.ts app/model-output.ts app/generation.ts app/provider-contract.ts app/server-options.ts app/domain.ts app/context.ts app/timeline.ts app/narrative-time.ts app/store.ts app/provider.mjs app/transfer.ts app/item-transfer.ts app/backup.ts app/media.ts app/media-transfer.ts ./app/
+COPY app/server.ts app/config.ts app/model-output.ts app/generation.ts app/provider-contract.ts app/server-options.ts app/domain.ts app/story-state.ts app/context.ts app/timeline.ts app/narrative-time.ts app/store.ts app/provider.mjs app/transfer.ts app/item-transfer.ts app/backup.ts app/media.ts app/media-transfer.ts ./app/
 COPY prototype/auth.mjs prototype/cli.mjs prototype/connection.mjs prototype/errors.mjs prototype/handoff.mjs prototype/output.mjs prototype/provider.mjs prototype/runtime-lock.mjs prototype/stream.mjs prototype/vault.mjs ./prototype/
 COPY public/ ./public/
 COPY app/http/ ./app/http/

@@ -117,8 +117,10 @@ export function validateOutput(output: unknown, sourceIds: string[]): TurnOutput
       text(record.key, 120);
       text(record.text);
       sources(record.sources);
-      if (name === 'memories') check(kinds.includes(String(record.kind)));
-      if (name === 'threads') check(statuses.includes(String(record.status)));
+      if (name === 'memories')
+        check(typeof record.kind === 'string' && kinds.includes(record.kind));
+      if (name === 'threads')
+        check(typeof record.status === 'string' && statuses.includes(record.status));
       const signature = `${record.kind ?? ''}:${record.key}:${normalized(record.text)}`;
       check(!seen.has(signature), 'Duplicate state proposal.');
       seen.add(signature);

@@ -15,7 +15,7 @@ This document describes the local Vue/TypeScript modernization branch. It does n
 | `app/config.ts`, `app/generation.ts` | Bounded password-file configuration and browser-independent generation lifecycle |
 | `app/model-output.ts` | Strict runtime validation and schemas for model-proposed story changes |
 | `app/backup.ts` | Offline lossless backup/restore orchestration |
-| `app/store.ts`, `app/domain.ts` | SQLite aggregate transitions and private persisted-state/context/media types |
+| `app/store.ts`, `app/domain.ts`, `app/story-state.ts` | SQLite aggregate transitions, private record types, legacy normalization and generated-state snapshots |
 | `app/context.ts`, `app/timeline.ts`, `app/narrative-time.ts` | Bounded evidence selection and fictional chronology inference |
 | `app/media.ts`, `app/*transfer.ts` | Sanitized image storage, portable notebook and additive item transfer |
 | `app/provider.mjs` | Unchanged provider adapter behavior; imports the typed model-output exports through the store |
@@ -25,7 +25,7 @@ This document describes the local Vue/TypeScript modernization branch. It does n
 
 Vue owns the interface DOM. Components use explicit imports and typed props/events; there are no shared browser globals or legacy script-order dependencies. The existing stylesheet and interface dictionary preserve the visual identity. User-authored text is rendered through interpolation or the bounded narration parser, never `v-html`.
 
-Hash navigation retains existing bookmarks without another routing dependency. Vue refs/composables are sufficient for this owner's state; no external state-management library was added. Epoch checks prevent late network work crossing navigation, closed-editor or session boundaries. Polling only reads persisted state and never automatically resends inference. Unknown sends retain their request ID for explicit replay.
+Hash navigation retains existing bookmarks without another routing dependency. Vue refs/composables are sufficient for this owner's state; no external state-management library was added. Epoch checks prevent late network work crossing navigation, closed-editor or session boundaries. Polling only reads persisted state and never automatically resends inference. Unknown sends retain their request ID for explicit replay. `frontend/services/storyUpdates.ts` orders same-story reads and mutation acknowledgements: newer reads invalidate older ones, accepted state never decreases revision, and mutations invalidate outstanding reads while keeping polling scheduled. The API session epoch is checked after JSON decoding before any error or success side effects.
 
 Draft keys, locale and reading/font preferences remain compatible with the previous UI. Logout clears page-memory and persistent private drafts; Vue teardown must not recreate them. Lore drafts remain page-session editor data, separate from saved provider context.
 
@@ -33,7 +33,7 @@ Draft keys, locale and reading/font preferences remain compatible with the previ
 
 Vue components, shared contracts and application modules (including SQLite, context/chronology, media, transfer and offline backup) use strict TypeScript. `erasableSyntaxOnly` keeps server TypeScript compatible with Node 24's native type stripping; no separate server bundle or runtime loader is required.
 
-`app/domain.ts` distinguishes private persisted records, generation snapshots, selected context, fictional time and media envelopes from public DTOs in `shared/contracts.ts`. Optional fields retain historical-format compatibility. The real typed `Store` implementation replaces the previous handwritten `store.d.mts` boundary. External candidates remain subject to the existing runtime validators; local assertions inside those validators describe the candidate shape, not proof of validity. No database or portable-format migration is needed.
+`app/domain.ts` distinguishes private persisted records, generation snapshots, selected context, fictional time and media envelopes from public DTOs in `shared/contracts.ts`. Optional fields retain historical-format compatibility. The real typed `Store` implementation replaces the previous handwritten `store.d.mts` boundary. External candidates remain subject to the existing runtime validators; local assertions inside those validators describe the candidate shape, not proof of validity. No database or portable-format migration is needed. `PersistedStory` represents historical records with optional lore/thought-request arrays; `StoredStory` and the public `Story` DTO require those arrays. `normalizeStory` supplies missing arrays when decoding SQLite or installing a validated import. Reads do not rewrite stored JSON, malformed imported fields are still rejected, and historical generation contexts remain unchanged. `snapshotStory` is the single list of generated fields captured/restored for regeneration; lore, transcript and owner suppression are excluded.
 
 Only the established provider adapter/setup runtime remains JavaScript. Its behavior and authorization flow are unchanged; the adapter import follows the renamed store. No disabled TypeScript checks, loader dependency, duplicate implementation or new production dependency was introduced. Runtime validation and deterministic failure/recovery tests remain authoritative for untrusted data and legacy formats.
 

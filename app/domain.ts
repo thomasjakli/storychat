@@ -151,6 +151,11 @@ export interface StoredStory
   characterId?: string;
   personaId?: string;
 }
+/** Historical SQLite/portable records may predate lore and explicit thought requests. */
+export interface PersistedStory extends Omit<StoredStory, 'lore' | 'thoughtRequests'> {
+  lore?: LoreEntry[];
+  thoughtRequests?: StoredThoughtRequest[];
+}
 export interface CharacterQuery {
   q?: string;
   category?: string;
@@ -166,7 +171,7 @@ export interface TransferData {
   format: 'storychat';
   version: 1;
   library: { type: DefinitionKind; data: Definition }[];
-  stories: StoredStory[];
+  stories: PersistedStory[];
 }
 export interface MediaRecord {
   id: string;

@@ -1,5 +1,6 @@
 import type { Definition } from '../shared/contracts.ts';
-import type { DefinitionKind, StoredStory, StoryContext, TransferData } from './domain.ts';
+import type { DefinitionKind, PersistedStory, StoryContext, TransferData } from './domain.ts';
+import { normalizeStory } from './story-state.ts';
 import type { Store } from './store.ts';
 import { validateTimeStep, validateTimelineContext } from './timeline.ts';
 import {
@@ -55,7 +56,7 @@ function definition(v: Definition, type: DefinitionKind) {
   else validatePersonaFields(v);
 }
 
-function story(v: StoredStory) {
+function story(v: PersistedStory) {
   object(
     v,
     [
@@ -445,7 +446,12 @@ function story(v: StoredStory) {
     }
   }
 }
-function validateContext(c: StoryContext, v: StoredStory, ids: Set<string>, reservedId?: string) {
+function validateContext(
+  c: StoryContext,
+  v: PersistedStory,
+  ids: Set<string>,
+  reservedId?: string,
+) {
   const messageById = new Map(v.messages.map((m) => [m.id, m]));
   text(c.instructions, 4000);
   check(Array.isArray(c.messages) && c.messages.length <= 12);
@@ -564,7 +570,7 @@ export function exportData(store: Store, { includeHistory = false } = {}) {
       .prepare('SELECT data FROM stories')
       .all()
       .map((r) => {
-        const s = JSON.parse(r.data as string) as StoredStory;
+        const s = JSON.parse(r.data as string) as PersistedStory;
         delete s.timeline;
         if (
           s.generations.some((g) => g.status === 'pending') ||
@@ -616,7 +622,7 @@ export function importData(store: Store, input: unknown) {
         .prepare('INSERT INTO library(id,type,data) VALUES(?,?,?)')
         .run(record.id, e.type, JSON.stringify(record));
     }
-    for (const s of data.stories) store.save(s);
+    for (const s of data.stories) store.save(normalizeStory(s));
     return {
       characters: data.library.filter((e) => e.type === 'character').length,
       personas: data.library.filter((e) => e.type === 'persona').length,

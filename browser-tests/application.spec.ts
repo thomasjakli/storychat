@@ -469,3 +469,108 @@ for (const locale of ['en', 'de'])
         false,
       );
     });
+
+test('a delayed story poll cannot undo a memory mutation and polling continues', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  await page.locator('.story-card').filter({ hasText: 'The observatory garden' }).click();
+  await expect(page.locator('#story-view')).toBeVisible();
+  const id = new URL(page.url()).hash.split('/')[1];
+  const entry = page
+    .locator('.state-entry')
+    .filter({ has: page.getByRole('button', { name: 'Pin', exact: true }) })
+    .first();
+  const entryId = await entry.getAttribute('data-entry-id');
+  const fixedEntry = page.locator(`[data-entry-id="${entryId}"]`);
+  let captured!: () => void, release!: () => void;
+  const ready = new Promise<void>((resolve) => (captured = resolve));
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let hold = true;
+  await page.route('**/api/stories/' + id, async (route) => {
+    if (hold && route.request().method() === 'GET') {
+      hold = false;
+      const response = await route.fetch(),
+        body = await response.text();
+      captured();
+      await held;
+      await route.fulfill({ response, body });
+    } else await route.continue();
+  });
+  try {
+    const stale = page.waitForResponse(
+      (r) => r.url().endsWith('/api/stories/' + id) && r.request().method() === 'GET',
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await ready;
+    await fixedEntry.getByRole('button', { name: 'Pin', exact: true }).click();
+    await expect(fixedEntry.getByRole('button', { name: 'Unpin', exact: true })).toBeVisible();
+    release();
+    await (await stale).finished();
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    await expect(fixedEntry.getByRole('button', { name: 'Unpin', exact: true })).toBeVisible();
+    // A discarded in-flight poll must not stop the polling loop.
+    await page.waitForRequest(
+      (r) => r.url().endsWith('/api/stories/' + id) && r.method() === 'GET',
+      { timeout: 7000 },
+    );
+    await expect(fixedEntry.getByRole('button', { name: 'Unpin', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
+for (const locale of ['en', 'de'])
+  for (const width of [360, 390, 1280])
+    test(`legacy import supports lore ${locale} ${width}px`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await login(page, locale);
+      const exported = await (await page.request.get('/api/export')).json();
+      const notebook = exported.data ?? exported;
+      const story = structuredClone(notebook.stories[0]);
+      story.id = crypto.randomUUID();
+      story.title = 'Synthetic legacy lore ' + locale + ' ' + width;
+      story.character.cover = '';
+      story.persona.cover = '';
+      delete story.lore;
+      delete story.thoughtRequests;
+      const imported = await page.request.post('/api/import', {
+        data: { format: 'storychat', version: 1, library: [], stories: [story] },
+      });
+      expect(imported.status()).toBe(201);
+      const dto = await (await page.request.get('/api/stories/' + story.id)).json();
+      expect(dto.lore).toEqual([]);
+      expect(dto.thoughtRequests).toEqual([]);
+      await page.goto('/#story/' + story.id);
+      await page.locator('#story-tools summary').click();
+      await page
+        .getByRole('button', {
+          name: locale === 'de' ? 'Lore hinzufügen' : 'Add Lore',
+          exact: true,
+        })
+        .click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.locator('#lore-title').fill('Synthetic legacy background');
+      await page.locator('#lore-text').fill('Original synthetic lore after a legacy import. 🌿');
+      await page
+        .getByRole('button', {
+          name: locale === 'de' ? 'Lore speichern' : 'Save lore',
+          exact: true,
+        })
+        .click();
+      await expect(page.locator('#lore-list')).toContainText('Synthetic legacy background');
+      await page.screenshot({ path: info.outputPath('legacy-lore-saved.png') });
+      await page.getByRole('dialog').locator('.dialog-heading button').click();
+      await page.reload();
+      await page.locator('#story-tools summary').click();
+      await page
+        .getByRole('button', {
+          name: locale === 'de' ? 'Lore hinzufügen' : 'Add Lore',
+          exact: true,
+        })
+        .click();
+      await expect(page.locator('#lore-list')).toContainText('Synthetic legacy background');
+    });

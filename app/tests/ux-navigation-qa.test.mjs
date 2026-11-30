@@ -64,3 +64,22 @@ test('API errors are allowlisted and unauthorized responses lock the UI', async 
   await assert.rejects(auth.request('/api/library'));
   assert.equal(locked, 1);
 });
+
+test('stale unauthorized JSON cannot lock a newly opened session', async () => {
+  let complete;
+  let locks = 0;
+  const api = createApi(
+    () => locks++,
+    async (path) =>
+      path === '/api/old'
+        ? { ok: false, status: 401, json: () => new Promise((resolve) => (complete = resolve)) }
+        : Response.json({ authenticated: true }),
+  );
+  const old = api.request('/api/old');
+  await new Promise((resolve) => setImmediate(resolve));
+  api.invalidate();
+  assert.deepEqual(await api.request('/api/session'), { authenticated: true });
+  complete({ error: { code: 'unauthorized' } });
+  await assert.rejects(old, { code: 'stale_session' });
+  assert.equal(locks, 0);
+});

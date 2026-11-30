@@ -181,7 +181,14 @@ test('ChatGPT owns vault lifetime, sends complete strict state schema and persis
 });
 
 test('schema/source errors, partial completion and denied usage fail without retry or fallback', async () => {
-  for (const mode of ['unknown-source', 'unknown-key', 'partial', 'denied']) {
+  for (const mode of [
+    'unknown-source',
+    'unknown-key',
+    'array-kind',
+    'array-status',
+    'partial',
+    'denied',
+  ]) {
     let inference = 0;
     const vault = vaultFixture();
     const provider = await createProvider({
@@ -199,6 +206,8 @@ test('schema/source errors, partial completion and denied usage fail without ret
         const output = envelope();
         if (mode === 'unknown-source') output.memories[0].sources = ['other-story'];
         if (mode === 'unknown-key') output.account = 'should-not-exist';
+        if (mode === 'array-kind') output.memories[0].kind = ['fact'];
+        if (mode === 'array-status') output.threads[0].status = ['pending'];
         return streamed(output, mode !== 'partial');
       },
     });

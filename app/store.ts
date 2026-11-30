@@ -1,4 +1,5 @@
 import type {
+  Story,
   Definition,
   Library,
   DefinitionSummary,
@@ -7,10 +8,10 @@ import type {
 } from '../shared/contracts.ts';
 import type {
   StoredStory,
+  PersistedStory,
   StoredMessage,
   StoredGeneration,
   StoredThoughtRequest,
-  Snapshot,
   BaseContext,
   StoryContext,
   DefinitionKind,
@@ -27,6 +28,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { normalizeStory, snapshotStory } from './story-state.ts';
 import { selectContext } from './context.ts';
 import { buildTimeline, TIMELINE_VERSION } from './timeline.ts';
 
@@ -153,7 +155,7 @@ export class Store {
     );
     this.transaction(() => {
       for (const row of this.db.prepare('SELECT data FROM stories').all()) {
-        const story = JSON.parse(row.data as string) as StoredStory;
+        const story = normalizeStory(JSON.parse(row.data as string) as PersistedStory);
         let changed = false;
         if (story.timeline?.version !== TIMELINE_VERSION) changed = true;
         for (const request of story.thoughtRequests ?? [])
@@ -199,9 +201,9 @@ export class Store {
   load(storyId: string): StoredStory {
     const row = this.db.prepare('SELECT data FROM stories WHERE id=?').get(storyId);
     if (!row) throw error('not_found', 'Story not found.');
-    return JSON.parse(row.data as string) as StoredStory;
+    return normalizeStory(JSON.parse(row.data as string) as PersistedStory);
   }
-  publicStory(story: StoredStory): Omit<StoredStory, 'suppression'> {
+  publicStory(story: StoredStory): Story {
     const result: Omit<StoredStory, 'suppression'> & { suppression?: StoredStory['suppression'] } =
       copy(story);
     delete result.suppression;
@@ -244,7 +246,7 @@ export class Store {
       .prepare('SELECT data FROM stories')
       .all()
       .map((r) => {
-        const story = JSON.parse(r.data as string) as StoredStory;
+        const story = JSON.parse(r.data as string) as PersistedStory;
         return {
           id: story.id,
           title: story.title,
@@ -464,7 +466,7 @@ export class Store {
     const stories = this.db
       .prepare('SELECT data FROM stories')
       .all()
-      .map((r) => JSON.parse(r.data as string) as StoredStory);
+      .map((r) => JSON.parse(r.data as string) as PersistedStory);
     let records: (Definition & { lastUsed?: string })[] = this.db
       .prepare("SELECT id FROM library WHERE type='character'")
       .all()
@@ -765,11 +767,7 @@ export class Store {
           'story_limit',
           'Story transcript capacity reached. Export a backup and start a continuation story; existing history is preserved.',
         );
-      const baseSnapshot = Object.fromEntries(
-        (['scene', 'memories', 'threads', 'relationship', 'thoughts', 'summary'] as const).map(
-          (key) => [key, copy(story[key])],
-        ),
-      ) as unknown as Snapshot;
+      const baseSnapshot = snapshotStory(story);
       const message: StoredMessage = {
         id: id(),
         role: 'user',
@@ -857,16 +855,7 @@ export class Store {
       const ownerMemories = story.memories
         .filter((m) => m.ownerRevision && m.ownerRevision > target.revision)
         .map(copy);
-      const base = copy(target.baseSnapshot);
-      for (const key of [
-        'scene',
-        'memories',
-        'threads',
-        'relationship',
-        'thoughts',
-        'summary',
-      ] as const)
-        (story as Record<keyof Snapshot, unknown>)[key] = base[key];
+      Object.assign(story, snapshotStory(target.baseSnapshot));
       for (const memory of ownerMemories) {
         story.memories = story.memories.filter(
           (m) =>
@@ -927,11 +916,7 @@ export class Store {
         revision: story.revision,
         createdAt: now(),
         context,
-        baseSnapshot: Object.fromEntries(
-          (['scene', 'memories', 'threads', 'relationship', 'thoughts', 'summary'] as const).map(
-            (key) => [key, copy(story[key])],
-          ),
-        ) as unknown as Snapshot,
+        baseSnapshot: snapshotStory(story),
         replaces: target.id,
         replacementFingerprint: fingerprint,
       };

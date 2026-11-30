@@ -31,7 +31,7 @@ test('pending thought survives restart only as interrupted; old ledger-free stor
     const raw = s.load(story.id);
     delete raw.thoughtRequests;
     s.save(raw);
-    assert.equal(s.getStory(story.id).thoughtRequests, undefined);
+    assert.deepEqual(s.getStory(story.id).thoughtRequests, []);
     assert.ok(s.beginThought(story.id, { requestId: 'new' }).context.sourceIds.length);
   } finally {
     s.close();
