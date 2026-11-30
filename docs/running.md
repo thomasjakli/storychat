@@ -1,6 +1,12 @@
-# Running the continuity prototype
+# Running StoryChat
 
-Use **Node 24** (tested 24.22.1). No dependency installation or build is required. Run from the repository root. The system Node 18 installation on the development PC does not work; its bundled Node 24 executable is available through the desktop runtime. Standard commands below assume `node` resolves to Node 24.
+Use **Node 24**. Run from the repository root; the commands below assume `node` resolves to Node 24. Node 18 is insufficient. Before starting or testing a source checkout, install the locked image-processing dependency and matching optional native packages:
+
+```powershell
+npm ci --ignore-scripts --include=optional
+```
+
+No frontend build is required. Published container images already include runtime dependencies; do not run this installation command inside a deployed container.
 
 ## Local demo
 
@@ -15,7 +21,7 @@ node app/server.mjs
 
 Open `http://127.0.0.1:8787` on the same computer and enter that app password. Create an original adult character, fictional persona and story. The explicitly labelled fake provider demonstrates favorite-color statements, map promises/delivery, and gratitude; it is a limited deterministic example, not general AI. It makes no network or subscription requests.
 
-Create a character/persona once and reuse them in another story to check isolation. A new story snapshots their definitions. Library editing, latest-turn regeneration and export/import are implemented. Portrait uploads remain deferred. Memory removal leaves source messages intact; story deletion removes that story's logical records and memories while retaining its library definitions. Deleted data may remain in SQLite pages/backups until operational compaction; secure erasure is not claimed.
+Create a character/persona once and reuse them in another story to check isolation. A new story snapshots their definitions. Library editing, uploaded character/persona pictures, latest-turn regeneration and export/import are implemented. See the cover processing and media recovery section below for image limits and backups. Memory removal leaves source messages intact; story deletion removes that story's logical records and memories while retaining its library definitions. Deleted data may remain in SQLite pages/backups until operational compaction; secure erasure is not claimed.
 
 Stop with Ctrl+C. Clear the password from the shell when finished:
 
@@ -61,7 +67,7 @@ node app/test.mjs
 node prototype/test.mjs
 ```
 
-The milestone 3 application suite passes all 44 checks on Linux, with no skips. Windows skips two Linux lifecycle checks. The provider/setup suite passes 62 checks on Linux; Windows skips its Linux launcher check. Actual Linux containers also pass CLI stdin handoff and replay-after-replacement checks. See [deployment verification](deployment-verification.md). All ordinary tests use synthetic data, fake/scripted providers and temporary databases. Windows owner-only ACL tests and local HTTP tests require a runtime outside the restricted desktop sandbox; ACLs must not be weakened to run them.
+Use the test runner summaries for current check counts and platform skips. Windows skips Linux-only lifecycle/launcher checks; Linux container results are recorded separately in the release evidence in [project.md](../project.md). Historical milestone 3 container evidence includes CLI stdin handoff and replay-after-replacement checks; see [deployment verification](deployment-verification.md). All ordinary tests use synthetic data, fake/scripted providers and temporary databases. Windows owner-only ACL tests and local HTTP tests require a runtime outside the restricted desktop sandbox; ACLs must not be weakened to run them.
 
 The optional live evaluation is **never** included in `test`. With an authorized account configured and app stopped, explicitly set `STORYCHAT_LIVE_EVAL=yes` and run `node app/evaluate-live.mjs`. It sends at most four requests, stopping on the first failed assertion, and keeps only synthetic evaluation data under ignored `data/live-evaluation/`. Seven filler turns are deterministic, so it measures live recall of persisted state without spending seven extra requests. Results are a bounded quality sample; no recurring work is scheduled.
 

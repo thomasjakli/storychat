@@ -8,6 +8,28 @@ import {Store} from '../store.mjs';
 import {MediaStore} from '../media.mjs';
 import {createApplication} from '../server.mjs';
 const password='synthetic-media-owner';
+
+test('full media storage returns an actionable capacity error and can recover without inference', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'storychat-media-capacity-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const app = await instance(t, root);
+  await app.login();
+  const image = await sharp({create: {width: 20, height: 30, channels: 3, background: '#567890'}}).png().toBuffer();
+  app.media.maxBytes = 1;
+
+  const full = await app.req('/api/media', 'POST', image, true);
+  assert.equal(full.status, 409);
+  assert.equal(full.data.error.code, 'capacity');
+  assert.match(full.data.error.message, /storage is full.*unused images/i);
+  assert.doesNotMatch(full.data.error.message, /provider|ChatGPT/i);
+  assert.equal((await app.media.usage()).assets, 0);
+
+  app.media.maxBytes = 1024 * 1024;
+  assert.equal((await app.req('/api/media', 'POST', image, true)).status, 201);
+  assert.equal((await app.media.usage()).assets, 1);
+  assert.equal(app.calls(), 0);
+});
+
 async function instance(t,path){const store=new Store(':memory:'),media=new MediaStore(path);let calls=0;const app=createApplication({store,media,password,provider:{name:'fake',model:'fake',generate:async()=>{calls++;throw Error('Unexpected inference');}}});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));t.after(()=>app.close());const origin='http://127.0.0.1:'+app.server.address().port;let cookie='';return{store,media,calls:()=>calls,async req(path,method='GET',body,raw=false,authenticated=true){const r=await fetch(origin+path,{method,headers:{...(authenticated?{cookie}:{}),'Content-Type':raw?'image/png':'application/json'},body:body===undefined?undefined:raw?body:JSON.stringify(body)});if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0];return{status:r.status,headers:r.headers,data:r.headers.get('content-type')?.includes('json')?await r.json():Buffer.from(await r.arrayBuffer())};},async login(){await this.req('/api/login','POST',{password});}};}
 test('online cover authorization, portable restoration and collision rollback',async t=>{
  const root=await mkdtemp(join(tmpdir(),'storychat-online-media-'));t.after(()=>rm(root,{recursive:true,force:true}));const a=await instance(t,join(root,'a')),b=await instance(t,join(root,'b'));const image=await sharp({create:{width:80,height:100,channels:3,background:'#81709a'}}).png().toBuffer();assert.equal((await a.req('/api/media','POST',image,true,false)).status,401);await a.login();await b.login();const upload=await a.req('/api/media','POST',image,true);assert.equal(upload.status,201);const id=upload.data.asset.id;const usage=await a.req('/api/media');assert.equal(usage.status,200);assert.equal(usage.data.assets,1);assert.equal(usage.data.unreferenced[0].id,id);assert.equal((await a.req('/api/media/'+id,'GET',undefined,false,false)).status,401);const created=await a.req('/api/characters','POST',{name:'Synthetic cloud keeper',definition:'An original patient gardener.',intro:'A quiet greeting.',opening:'The courtyard waits.',cover:id});assert.equal(created.status,201);assert.equal((await a.req('/api/media/'+id,'DELETE')).status,409);assert.equal((await a.req('/api/media')).data.unreferenced.length,0);const exported=await a.req('/api/export');assert.equal(exported.status,200);assert.equal(exported.data.format,'storychat-media');assert.equal((await b.req('/api/import','POST',exported.data)).status,201);assert.deepEqual((await b.req('/api/media/'+id)).data,(await a.req('/api/media/'+id)).data);assert.equal(b.store.library().characters[0].intro,'A quiet greeting.');

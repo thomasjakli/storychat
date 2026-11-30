@@ -1,6 +1,6 @@
 // Explicit opt-in six-request writing evaluation. Synthetic fixtures only; no recurring work.
 import {execFileSync} from 'node:child_process';
-import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
+import {writeFile,mkdir,stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {Vault} from '../prototype/vault.mjs';
 import {ChatGPTProvider} from '../prototype/provider.mjs';

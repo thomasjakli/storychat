@@ -10,7 +10,7 @@ Milestone 1 personal provider feasibility is complete and pushed. Milestone 2 ha
 
 The app has one owner login and one protected ChatGPT connection. It persists independent stories, source-linked memories, promises, relationships and fictional thoughts. The owner can inspect, correct, pin and remove memories. Explicit fake mode supports development without model calls. No separately billed API route exists. Local command-line onboarding is verified; handoff tests use synthetic credentials. The owner reports successful deployed ChatGPT access. Phone-only provider authorization is not implemented; supported SSH-assisted setup remains available.
 
-Use [running instructions](docs/running.md) for startup, configuration, tests and the real-device checklist. No dependency installation or frontend build is required.
+Use [running instructions](docs/running.md) for startup, configuration, tests and the real-device checklist. Source checkouts require Node 24 and `npm ci --ignore-scripts --include=optional` to install the locked image-processing dependency. No frontend build is required; published container images include their runtime dependencies.
 
 Follow the [first-deployment guide](docs/first-deployment.md) for Portainer setup, same-owner session handoff and activation. The [container guide](deploy/README.md) and [deployment evidence](docs/deployment-verification.md) explain packaging and verified platform results. Publishing an image does not deploy an owner instance or authorize its provider connection.
 

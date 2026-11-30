@@ -75,6 +75,11 @@ async function api(path, options = {}) {
   if (!response.ok) {
     if (response.status === 401 && path !== '/api/login') lockView();
     const errorMessages={sign_in_required:'Connect ChatGPT with the local onboarding helper on the server first',provider_unavailable:'Check the protected ChatGPT runtime and complete sign-in if needed',model_unavailable:'Select an available model from the authorized catalog in server configuration',subscription_sharing_usage_unavailable:'ChatGPT allowance or account access is currently unavailable',context_limit:'The context budget was reached; reduce unneeded story state before continuing',invalid:'Check the supplied fields and try again.',unauthorized:'Open the notebook to continue.',not_found:'This record is no longer available.',conflict:'This record changed. Refresh before trying again.',too_large:'This file is too large.',media_invalid:'This image format could not be read.',media_quota:'Media storage is full.'};
+    Object.assign(errorMessages, {
+      capacity: 'Media storage is full. Remove unused images in Settings before uploading again.',
+      story_limit: 'Story capacity reached. Back up the stopped instance before starting a new story.',
+      transfer_limit: 'This notebook exceeds the transfer limit. Use a full instance backup for recovery.'
+    });
     const error = new Error(t(errorMessages[value.error?.code] || 'This action could not be completed.'));
     error.code = value.error?.code; error.status = response.status; throw error;
   }

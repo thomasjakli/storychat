@@ -53,3 +53,9 @@ Object.assign(german,{'Previous page':'Vorherige Seite','Next page':'Nächste Se
 Object.assign(german,{'Add Lore':'Lore hinzufügen','Story lore':'Geschichten-Lore','Close lore':'Lore schließen','Title':'Titel','Background':'Hintergrund','Save lore':'Lore speichern','New entry':'Neuer Eintrag','Remove this lore?':'Diese Lore entfernen?','Lore removed.':'Lore entfernt.','Lore saved.':'Lore gespeichert.','Story changed or a reply is pending. Reload before saving lore.':'Die Geschichte wurde geändert oder eine Antwort steht aus. Öffne die Lore erneut, bevor du speicherst.','Lore capacity reached (24 entries, 16,000 characters total).':'Lore-Limit erreicht (24 Einträge, insgesamt 16.000 Zeichen).'});
 
 Object.assign(german,{'Saved':'Gespeichert','Untitled lore':'Lore ohne Titel','Lore capacity reached (24 entries, 24,000 characters total).':'Lore-Limit erreicht (24 Einträge, insgesamt 24.000 Zeichen).'});
+
+Object.assign(german, {
+  'Media storage is full. Remove unused images in Settings before uploading again.': 'Der Bildspeicher ist voll. Entferne ungenutzte Bilder in den Einstellungen, bevor du erneut hochlädst.',
+  'Story capacity reached. Back up the stopped instance before starting a new story.': 'Das Limit dieser Geschichte ist erreicht. Sichere die gestoppte Instanz, bevor du eine neue Geschichte beginnst.',
+  'This notebook exceeds the transfer limit. Use a full instance backup for recovery.': 'Dieses Notizbuch überschreitet das Übertragungslimit. Verwende zur Wiederherstellung eine vollständige Sicherung der Instanz.'
+});

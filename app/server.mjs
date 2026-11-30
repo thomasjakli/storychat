@@ -15,6 +15,7 @@ import { acquireRuntimeLock } from '../prototype/runtime-lock.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const fail = (code, message) => Object.assign(new Error(message), {code});
 const safeProviderErrors = {
+  capacity: 'Media storage is full. Remove unused images or increase the configured storage capacity.',
   sign_in_required: 'ChatGPT sign-in is required. Stop the server and run the local onboarding helper.',
   model_unavailable: 'The selected ChatGPT model is unavailable. Select one from the authorized catalog.',
   provider_unconfigured: 'Configure one ChatGPT account ID and model on the server, then restart.',
@@ -220,7 +221,7 @@ export function createApplication({store, provider, password, origin, secureCook
       const extension=files[path].split('.').pop();
       const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webmanifest:'application/manifest+json',png:'image/png',svg:'image/svg+xml'};
       const bytes=await readFile(resolve(root,'public',files[path])); res.writeHead(200,{'Content-Type':types[extension]}); res.end(bytes);
-    } catch(error) { if (!res.headersSent) send(res,error.code === 'not_found' ? 404 : ['conflict','story_limit'].includes(error.code) ? 409 : error.code === 'transfer_limit' ? 413 : error.code === 'context_limit' ? 422 : error.code === 'invalid' ? 400 : 500,{error:publicFailure(error)}); else res.end(); } finally {releaseMutation?.();}
+    } catch(error) { if (!res.headersSent) send(res,error.code === 'not_found' ? 404 : ['conflict','story_limit','capacity'].includes(error.code) ? 409 : error.code === 'transfer_limit' ? 413 : error.code === 'context_limit' ? 422 : error.code === 'invalid' ? 400 : 500,{error:publicFailure(error)}); else res.end(); } finally {releaseMutation?.();}
   });
   server.requestTimeout=30000;
   return {server, close() {
