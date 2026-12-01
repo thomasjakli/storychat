@@ -1,84 +1,230 @@
-# Container packaging
+# Runtime and deployment operations
 
-The image runs the single-owner application on Linux/amd64 using Node 24 and built-in SQLite. Compose supplies an HTTP origin service behind an owner-managed HTTPS route. It creates no tunnel, proxy, DNS records, provider authorization or paid resources.
+This README owns setup, configuration, deployment and recovery procedures. Product
+contracts belong in [project.md](../project.md); future work in [planned.md](../planned.md).
+Commands are operator instructions, not authorization to access production or run inference.
+Use private values for all example hosts, origins, paths and container names.
 
-For the complete Portainer, local sign-in, encrypted same-owner session handoff and first-device checklist, follow [First personal deployment](../docs/first-deployment.md). Use a verified release containing the handoff helper; older packaging-only images do not provide it. The actual owner-host transfer and Android checks remain separate from synthetic CI evidence.
+## Source runtime
 
-The exact base is `node:24.22.2-bookworm-slim`, present for amd64 in the [Docker Official Images manifest](https://github.com/docker-library/official-images/blob/master/library/node) when checked on 2026-10-30. This is a maintained patch update from the local Node 24.22.1 test runtime. `util-linux` is installed explicitly for `flock`; its availability is asserted during build. Container execution and patch compatibility must pass the release checks before publishing an image.
+Use Node 24 with locked dependencies and a built frontend, as in the
+[root quick start](../README.md#try-it-locally). For a persistent fake-provider demo,
+run from the repository root in PowerShell:
 
-## Simpler owner connection
-
-The recommended SSH-assisted setup is `deploy/connect-chatgpt.ps1 -HostAlias storychat-host -Container storychat` from a Windows checkout. It forwards only the loopback callback, temporarily stops the app, runs a non-root same-image authorization helper and restarts the app. Keep both account/model environment overrides empty so the saved connection is selected. Follow the first-deployment guide; older images without the launcher cannot run it. Synthetic checks do not prove live host authorization.
-
-## Image contents and build
-
-The deny-by-default `.dockerignore` and explicit `COPY` instructions include only the application, provider transport/onboarding modules, static interface and health script. Research, screenshots, APKs, tests, live evaluations, environment files, Git history, databases, credentials and backups are excluded. Do not replace these rules with `COPY . .` or pass secrets as build arguments. Docker filters the build context before sending it to the builder. [Build context documentation](https://docs.docker.com/build/concepts/context/)
-
-On a machine with an available Docker daemon, build a review image from the repository root:
-
-```sh
-docker build --platform linux/amd64 --tag storychat:review .
+```powershell
+$storychatPassword = Read-Host 'Owner password, 12–256 characters' -AsSecureString
+$env:STORYCHAT_PASSWORD = [System.Net.NetworkCredential]::new('', $storychatPassword).Password
+$env:STORYCHAT_PROVIDER = 'fake'
+node app/server.ts
 ```
 
-This command builds locally; it does not publish. Use the release workflow and a reviewed tag or digest for deployment. The image contains no credential session or password. No dependency-install step or frontend build is needed.
+Open `http://127.0.0.1:8787`. Choose dedicated ignored story/media paths if another
+instance exists; ordinary startup is persistent, unlike the in-memory quick preview.
+Source paths use `STORYCHAT_DB` (default `data/storychat/storychat.sqlite`) and
+`STORYCHAT_MEDIA_DIR` (default media beside the database);
+`STORYCHAT_MEDIA_MAX_BYTES` controls source-runtime media capacity. Defaults for provider
+data/keys and supported overrides are documented in the provider README.
+After stopping with Ctrl+C, remove the shell password:
 
-## Compose settings
+```powershell
+Remove-Item Env:STORYCHAT_PASSWORD
+$storychatPassword = $null
+```
 
-Configure these in the deployment manager's private environment settings, not in committed source:
+`.env.example` lists supported settings. A private ignored `.env` is loaded only
+when requested, for example `node --env-file=.env app/server.ts`. Do not store literal
+passwords in shell history. Use either `STORYCHAT_PASSWORD` or the bounded UTF-8
+`STORYCHAT_PASSWORD_FILE`, never both; source password-file mode accepts at most
+1,024 bytes and strips one trailing newline before validating 12–256 characters.
 
-| Variable | Meaning |
+For live provider setup, stop the app and use [provider operations](../prototype/README.md).
+Configure both account/model overrides or leave both empty to use saved setup selection,
+then start with `STORYCHAT_PROVIDER=chatgpt`. Missing setup keeps stories readable;
+there is no paid/fake fallback. Browser app login is separate from provider consent.
+
+For frontend development, run the persistent fake server on 8787 and `npm run dev`
+in another terminal. Vite proxies API/speech to loopback 8787, rewriting only its own
+Origin. The production Host/Origin checks and CSP remain intact. Development URLs
+and CSP are not production ingress configuration.
+
+The in-memory `npm run preview` defaults to loopback 8808. Optional
+`STORYCHAT_PREVIEW_PORT`, `STORYCHAT_PREVIEW_HOST` and `STORYCHAT_PREVIEW_ORIGIN`
+select a separate port/binding/exact origin. To test over an already authorized LAN
+route use the intended host binding and its exact origin, including port. Phone
+loopback is not the PC; plain LAN HTTP does not grant secure-context microphone or
+installation features. The preview creates only ignored synthetic media under
+`data/modernization-preview/`; its database resets on restart. Browser tests honor
+the preview port and write ignored artifacts under `data/browser-tests/`.
+
+Other maintained synthetic launchers are `scripts/preview-ux.mjs` (retained SQLite/media
+under `data/ux-review/`, default port 8796) and `scripts/preview-redesign.mjs` (default
+8801, dedicated ignored preview data). Build the frontend before using either; they
+serve current code, not a historical UI. The retained UX launcher also accepts
+`STORYCHAT_UX_PORT`/`STORYCHAT_UX_BIND_ADDRESS`, or Windows
+`./deploy/start-ux-preview.ps1 -NodeExecutable <node24-path> -Port 8796` with optional
+`-BindAddress`. Do not assume a process is running or use private stories for screenshots.
+
+## Container and Portainer setup
+
+1. Select a verified Linux/amd64 image, `ghcr.io/thomasjakli/storychat:sha-<full-commit>`
+   or an immutable digest. The owner-selected rolling `latest` is also available for
+   explicit pull/recreation after verifying the intended release; it is not automatic rollout.
+2. In the intended Portainer Docker Standalone environment, create a Git stack from
+   `https://github.com/thomasjakli/storychat`, reviewed reference (normally
+   `refs/heads/master`), Compose path `compose.yaml`. Keep stack name stable and
+   automatic updates/webhooks disabled. Configure values in private stack settings.
+3. Deploy one app container; check health, HTTPS routing and app login before provider
+   consent. Do not scale replicas. Keep all existing volumes during upgrades.
+
+| Setting | Meaning |
 | --- | --- |
-| `STORYCHAT_IMAGE` | Required explicit release tag or immutable digest; no implicit latest |
-| `STORYCHAT_ORIGIN` | Required trusted HTTPS origin, for example `https://stories.example.com`, without a path |
-| `STORYCHAT_PASSWORD` | Required unique owner app password, 12–256 characters; separate from ChatGPT sign-in |
-| `STORYCHAT_BIND_ADDRESS` | Published host interface, default `127.0.0.1`; select a reachable private interface only when the existing ingress needs it |
-| `STORYCHAT_PORT` | Published host port, default `8787`; internal application port remains `8787` |
-| `STORYCHAT_PROVIDER` | Defaults to `chatgpt`; `fake` is an explicitly labelled synthetic test mode |
-| `STORYCHAT_ACCOUNT_ID` | One authorized owner registration ID from supported onboarding |
-| `STORYCHAT_MODEL` | One model selected from the authorized catalog |
+| `STORYCHAT_IMAGE` | Explicit verified tag/digest; Compose has no implicit latest |
+| `STORYCHAT_ORIGIN` | Exact owner-managed trusted HTTPS origin, e.g. `https://stories.example.com`, no path |
+| `STORYCHAT_PASSWORD` | Unique 12–256-character app password, distinct from provider consent |
+| `STORYCHAT_BIND_ADDRESS` | Private published interface; default host loopback `127.0.0.1` |
+| `STORYCHAT_PORT` | Private published port; default/internal application port 8787 |
+| `STORYCHAT_PROVIDER` | `chatgpt`, or explicitly labelled `fake` for synthetic testing |
+| `STORYCHAT_ACCOUNT_ID`, `STORYCHAT_MODEL` | Both empty for saved SSH setup selection, or an explicit paired override |
 
-Missing provider configuration allows inspection of the UI and saved stories but cannot generate live replies. There is no paid or fake fallback. Health checks perform no model calls. Provider authorization and credential handoff are separate deployment steps; copying the Compose file does not connect an account.
-
-Environment variables may be visible to host/container administrators and the deployment manager. Restrict that administrative access. Do not paste expanded `docker compose config`, container environment dumps, or passwords into issue reports or logs. Validate configuration privately using `docker compose config --quiet` with the required variables already present.
-
-The default loopback binding is suitable only when the existing ingress can reach the host loopback. A connector in another network namespace cannot reach this socket merely by using its own `localhost`. Choose the private interface or shared-network routing appropriate to that installation, and keep the HTTP upstream off public interfaces. The application binds `0.0.0.0` only inside its container and rejects requests whose Host does not match the configured origin. The existing ingress must preserve the origin Host and enforce its chosen owner-only policy; application login remains required.
-
-## Persistence and permissions
-
-Compose uses three named volumes:
+Compose uses these private persistent volumes, initialized as UID/GID 1000, mode 0700:
 
 | Volume | Container path | Contents |
 | --- | --- | --- |
-| `story-data` | `/var/lib/storychat/stories` | SQLite database, journal and runtime lock |
-| `provider-data` | `/var/lib/storychat/provider` | Encrypted provider record, stable host identity and runtime lock |
-| `provider-key` | `/var/lib/storychat/keys` | Provider encryption key, protected separately from the encrypted record |
+| `story-data` | `/var/lib/storychat/stories` | SQLite, journal and runtime lock |
+| `media-data` | `/var/lib/storychat/media` | Sanitized pictures and thumbnails |
+| `provider-data` | `/var/lib/storychat/provider` | Encrypted provider records, host identity and lock |
+| `provider-key` | `/var/lib/storychat/keys` | Separately protected encryption key |
 
-The image prepares all three directories as UID/GID `1000:1000`, mode `0700`, before mounting volumes. Docker initializes a new empty named volume from its image mountpoint; retain normal copy-up behavior. This avoids a root application process or a privileged ownership initializer. Existing volumes retain their existing ownership; migrations from bind mounts or incompatible ownership need explicit administrator preparation. Do not use `volume-nocopy` for initial provisioning. [Docker volume lifecycle and population](https://docs.docker.com/engine/storage/volumes/)
+Keep normal Docker volume copy-up behavior for fresh volumes. Existing permissions
+need explicit administrator preparation; do not run the app as root to bypass them.
+The runtime is read-only/non-root with dropped capabilities, no-new-privileges and
+bounded tmpfs. It never needs a Docker socket. Compose allows 150 seconds for shutdown, exceeding the bounded provider deadline.
+Linux flock inodes remain after exit;
+never delete them to bypass a live lock. Provider administration must not race app refresh.
 
-The application runs as UID/GID 1000 with a read-only root filesystem, dropped capabilities, no-new-privileges and a bounded temporary filesystem. It never needs a Docker socket. Do not override the service to root to work around incorrectly owned storage. Only one active server may own a story database/provider session; do not scale replicas or clone live provider volumes between hosts. Linux advisory locks release with process termination, while their persistent lock files may remain. Never delete a lock file to bypass a process that still owns the runtime.
+Use the existing ingress to the private HTTP upstream, preserving Host. Its namespace
+must actually reach the selected host binding; its own localhost is not another host.
+A routed hostname is not an owner-only access policy: verify external allow/deny and
+origin protection independently, then verify app authentication/logout. Do not trust
+arbitrary identity headers or expose OAuth callback, database, keys or provider paths.
+Secure cookies require the configured HTTPS origin. Health calls no model and does
+not establish provider access. Do not paste expanded Compose/environment output into logs.
 
-Back up story data consistently and encrypt private backups. For a simple offline backup, stop the stack cleanly, archive the story volume including any SQLite journal files, and then restart. Validate restoration to an isolated instance. Provider credential/key backup and recovery are a separate procedure: a restored stale rotating refresh token may require supported reauthorization. Never start a test restoration with production provider credentials. Do not run `docker compose down --volumes` or remove named volumes during ordinary upgrades.
+## Owner connection on the Docker host
 
-## Lifecycle and verification
+Prefer SSH-assisted loopback consent from a matching Windows repository checkout,
+with authenticated SSH/Docker administration and verified host key:
 
-Compose forwards termination through its init process and allows 150 seconds for shutdown, longer than the bounded 120-second provider request deadline. An abrupt stop can leave an interrupted story attempt; it must not create completed state or trigger automatic inference on restart. Container replacement preserves named volumes. The image health probe requests `/health` locally with the configured origin's Host header, so it respects Host validation without needing an authentication cookie.
+```powershell
+.\deploy\connect-chatgpt.ps1 -HostAlias storychat-host -Container storychat
+```
 
-Before a release, run the container smoke suite described in the deployment-verification report. Verify non-root permissions, clean image contents, read-only operation, health, restart after forced termination, replacement persistence and blocked unauthorized requests using synthetic data. A passing local HTTP smoke suite does not verify the owner's actual ingress, HTTPS sessions, Android behavior, provider-session handoff or backups. Those require separate checks on the intended installation.
+Keep account/model overrides empty. Keep the terminal open, follow the printed OpenAI
+link on that PC, complete consent and choose a catalog model. The launcher temporarily
+stops the app, runs a non-root same-image helper with only provider/key volumes and
+host networking for the loopback callback, saves selection and restarts the app.
+The PC forward binds loopback only; nothing is published through ingress. No local
+Node or inference request is needed. Optional `-Port 1456` selects another free callback
+port; `-Account <id>` reuses registration, `-Account new` creates one. After connection
+loss/host failure, check and restart the original container if necessary.
 
-## GitHub image workflow
+For encrypted session transfer instead, use the
+[recipient-bound handoff procedure](../prototype/README.md#encrypted-session-handoff).
+Do not copy vault/key files or reuse Codex/device-code/browser-session credentials.
+One short live test is a separate explicit owner action using their allowance; never
+loop on allowance failures or silently activate another provider.
 
-`.github/workflows/container.yml` runs synthetic application/provider checks and builds/tests a Linux amd64 image on relevant pushes to `master`, pull requests, or manual dispatch. Publication runs only for `master` outside pull requests, after verification. The publication job independently tests the exact image it pushes to `ghcr.io/<owner>/<repository>:sha-<full-commit-sha>`. No mutable `latest` tag or production redeployment is created. Use the recorded registry digest or full commit tag in `STORYCHAT_IMAGE`.
+## Backup and restore
 
-The checkout and Node setup actions are pinned to reviewed commit SHAs. Verification has read-only repository permissions; only publication receives `packages: write` using the job's built-in `GITHUB_TOKEN`. Neither job receives provider sessions, an owner app password, private conversations or host settings. Tests explicitly select the fake provider and use synthetic fixtures. No live-model evaluation is run in CI.
+Protect private exports and encrypt off-host copies with the owner's backup tools.
+Exports refuse while generation is pending. Credentials, app passwords and
+infrastructure settings are excluded from story exports.
+They require separate recovery; do not resume stale/cloned refresh tokens from backups.
 
-Workflows are restricted to public repositories and standard `ubuntu-24.04` runners. No larger runners, caches or retained Actions artifacts are configured. Standard runners in public repositories and GHCR container storage/bandwidth are currently free, per GitHub documentation checked on 2026-10-30; no billing settings are changed. Reassess if repository visibility or provider billing policies change. [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Packages billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages).
+- Authenticated notebook export preserves library, transcript, state, pins, corrections,
+  suppression and pictures, but omits generation ledgers/private contexts/rollback
+  history. After portable restore, create a new turn before attempting regeneration.
+- Offline logical backup retains validated generation history and remaining baselines.
+  Old prompt contexts may already be compacted. Logical data is bounded at 64 MiB;
+  the media-aware envelope is bounded at 384 MiB. The JSON helper has the same logical
+  ceiling, so larger data requires a stopped-volume snapshot.
+- Native character/persona item import creates fresh identities/pictures. It is not
+  notebook recovery, which rejects ID collisions and never overwrites existing records.
 
-New GHCR packages may initially require authentication even when their source repository is public. Verify anonymous pulling separately; if needed, the owner can set package visibility to Public in GitHub's package settings, or configure a narrowly scoped registry credential in Portainer. Never make provider secrets part of a package to enable deployment. A successful push proves image publication, not anonymous availability or a deployed owner instance.
+Stop every app/helper accessing the source database before offline operations. With
+Node 24 from the repository root and dedicated private paths:
 
-## Same-owner credential handoff
+```sh
+STORYCHAT_MEDIA_DIR=/private/media node app/backup.ts backup /private/stories/storychat.sqlite /private/backups/stories.json
+STORYCHAT_MEDIA_DIR=/private/isolated/media node app/backup.ts restore /private/backups/stories.json /private/isolated/stories/storychat.sqlite
+```
 
-The supported local browser sign-in remains on the owner's PC. The destination helper creates a one-time, 24-hour recipient request; the PC moves only the selected registration into a recipient-encrypted bundle, atomically disconnecting its local renewable session. Authenticated SCP carries the public request and encrypted bundle. Destination import uses bounded stdin through `docker exec -i` as UID 1000, preserving the server's own host identity and key. No plaintext session is uploaded to the app browser or baked into an image.
+The environment-assignment examples use a POSIX shell; in PowerShell set
+`$env:STORYCHAT_MEDIA_DIR` before running the same Node command. In a one-off container,
+mount the story/media volumes and private backup destination explicitly; use UID/GID
+1000 and the matching image. The helper takes the normal database lock, refuses
+existing destinations and bounds/validates input. The restore parent must be dedicated
+to the app because permissions are restricted. Media checksums/references/collisions
+are validated before completion; newly staged assets roll back on failed import.
 
-The running service must remain unconfigured for ChatGPT during first import. After import succeeds, set its account ID/model in the private Portainer environment and redeploy without deleting volumes. The server then owns refresh; never operate both PC and server from cloned tokens. Exact same-request re-export and same-bundle import are recoverable within the lifetime, while consumed-request records prevent rollback of refreshed sessions. Follow the first-deployment guide for expiry and recovery instructions rather than resetting runtime files.
+For a stopped-volume snapshot:
 
-Transfer output directories must exist and be dedicated to this app. The guide prepares `/var/lib/storychat/provider/handoff` as UID 1000 and uses `docker cp` only to retrieve the public request; inbound transfer bytes use stdin, avoiding root-owned files in protected volumes. No root application process or recursive ownership change is necessary.
+1. Stop all app/helper access, retaining volumes. Copy the entire story directory,
+   including any SQLite `-wal`/`-shm` sidecars, and the media directory as one backup set.
+   Do not copy a live SQLite file alone or remove Linux lock files.
+2. Preserve permissions/checksums and a compatible immutable image/Compose reference.
+   Keep provider/key storage protected separately; never mount it into a restore test.
+3. Restore copies into fresh isolated story/media paths. Start with fake inference,
+   a separate app password/port/origin and no production provider/key storage.
+4. Check transcript, memory sources, corrections/pins, lore, pictures/checksums and
+   regeneration where a baseline is retained; make a clearly labelled fake turn.
+   Retain originals until recovery is accepted. Reauthorize the intended sole provider
+   instance through supported setup when needed, independently of story recovery.
+
+Before upgrading, keep a stopped-instance story/media backup and prior immutable image.
+Explicitly re-pull/recreate the same stack/volumes. Older binaries may reject expanded
+records, lore, thought/time fields or larger state: rollback uses the prior image with
+**pre-upgrade data in fresh storage**, not image-only rollback over upgraded data.
+Do not delete volumes or use `docker compose down --volumes` during ordinary upgrades.
+Logical deletion is not secure erasure of SQLite pages, external backups or provider copies.
+
+## Verification and release operations
+
+[Root checks](../README.md#check-and-recover) use synthetic providers and temporary
+fixtures. Windows suites have marked Linux-only skips; ACL/loopback tests need an
+appropriate runtime and must not weaken permissions to pass. Browser screenshots are
+desktop evidence, not Android or assistive-technology acceptance.
+
+Build/verify an isolated review image only when that work is requested:
+
+```sh
+docker compose config --quiet
+docker build --platform linux/amd64 --tag storychat:review .
+STORYCHAT_TEST_IMAGE=storychat:review node deploy/container-smoke.mjs
+```
+
+Compose validation needs private settings or synthetic equivalents; never print them.
+Docker's multi-stage build installs locked dependencies, builds the Vue UI and pinned
+speech assets, then copies only allowed runtime files. No host npm build is required
+for that Docker command. The context/runtime allowlists must continue excluding
+research, screenshots, tests, live-evaluation tools, Git data, secrets and runtime data.
+
+The smoke harness uses isolated synthetic storage/credentials, network-disabled
+containers and per-run labelled resources, not production mounts or inference.
+It checks image inventory, non-root/read-only execution, health/authentication,
+restart/SIGKILL, replacement/interruption/regeneration, synthetic vault/handoff and
+isolated backup/restore. Optional `STORYCHAT_SMOKE_ARTIFACT_DIR` selects its output;
+otherwise it uses an OS temporary directory. Cleanup targets only its own resources.
+
+The workflow verifies builds/tests/container recovery before authorized publication,
+and independently tests the candidate it pushes. Publication is master-only outside
+pull requests and includes `latest` plus immutable commit/digest references; it never
+deploys an instance. Keep the prior digest for rollback. See `.github/workflows/container.yml`.
+
+On an actual Android device, separately verify login/logout, libraries/pictures,
+new/reused-story isolation, source jumps/return, memory correction/pin/removal, writing
+controls, lore, long-message reading, keyboard, text size, language/drafts, installed
+launch/icon, background/network recovery and server restart. Verify external allow/deny
+and sessions through real ingress. Record browser/device/mode and actual results;
+no desktop/container pass implies these checks. Manual recovery gaps remain in
+[planned.md](../planned.md#operational-and-acceptance-follow-ups).

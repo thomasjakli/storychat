@@ -16,9 +16,9 @@ const safeProviderErrors: Record<string, string> = {
   context_limit:
     'Protected story information exceeds the reply context budget. Review overly long character/persona definitions, pinned or corrected facts, and memory-removal rules before retrying. Stored history has not been removed.',
   story_limit:
-    'This story reached the supported transcript or request-history capacity. Preserve a stopped-instance database/media snapshot before continuing in a new story; see docs/scalable-memory.md. Existing history is preserved.',
+    'This story reached the supported transcript or request-history capacity. Preserve a stopped-instance database/media snapshot before continuing in a new story; see deploy/README.md#backup-and-restore. Existing history is preserved.',
   transfer_limit:
-    'This notebook exceeds the portable transfer size limit. Preserve a stopped-instance database/media snapshot for full recovery; see docs/scalable-memory.md. The JSON backup helper has the same logical size limit. Do not delete history to make an export fit.',
+    'This notebook exceeds the portable transfer size limit. Preserve a stopped-instance database/media snapshot for full recovery; see deploy/README.md#backup-and-restore. The JSON backup helper has the same logical size limit. Do not delete history to make an export fit.',
   runtime_locked:
     'The credential runtime is locked. Stop the other process. On Windows after a crash, verify every runtime process is stopped before manually removing its lock file. Never delete Linux lock files.',
   runtime_lock_unavailable:

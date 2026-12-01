@@ -6,9 +6,16 @@ Experimental standalone owner-authenticated page at `/speech-spike/`; not connec
 
 `node speech-spike/prepare-assets.mjs <destination>` downloads only manifest-selected runtime/model files from official npm/Hugging Face sources. Runtime archive SRI and all extracted/model SHA256+bytecounts are checked. Model source URLs use the pinned revision. At runtime all files are served by this instance; remote model loading is disabled and engine fetch rejects non-origin/non-speech asset paths. Files are not source-controlled; Docker prepares the pack during build. No private recordings or speech artifacts belong in Git.
 
-## Verified desktop evidence, 2026-10-31
+## Evidence and remaining gate
 
-An original synthetic English fixture was generated locally with Windows SAPI (no microphone), saying: “The blue lantern is beside the window. Please open the garden gate.” The in-app Chromium browser ran the actual bundled WASM engine, single CPU thread, q8: model loaded in1233ms; first transcription2128ms, exactly matching that sentence. After stopping the isolated Storychat server, the already-loaded engine transcribed the same fixture identically in1485ms. This establishes warmed local inference without a running Storychat server for that sample, not a complete network-egress audit, fresh offline launch, German accuracy, or Android compatibility. No live ChatGPT request or private microphone capture occurred.
+A historical desktop synthetic English fixture demonstrated warm local inference;
+it did not establish microphone, German, Android or comprehensive network privacy.
+The owner reports offline operation and 2–3-second transcription in both Android
+Firefox and Chrome, acceptable/improvable English and poor German. Dialect causation
+is unverified. Composer integration remains gated on German quality and remaining
+lifecycle/privacy/selection checks; [planned.md](../planned.md#composer-dictation--confirmed-goal-quality-gate-remains)
+owns the proposed next work and integration acceptance. Do not copy prototype results
+into claims of general device support or offline story generation.
 
 ## Owner device gate
 
