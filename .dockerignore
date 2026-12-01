@@ -4,15 +4,14 @@
 !.dockerignore
 !app/
 app/**
-!app/server.mjs
-!app/store.mjs
-!app/context.mjs
-!app/timeline.mjs
-!app/narrative-time.mjs
+!app/store.ts
+!app/context.ts
+!app/timeline.ts
+!app/narrative-time.ts
 !app/provider.mjs
-!app/transfer.mjs
-!app/item-transfer.mjs
-!app/backup.mjs
+!app/transfer.ts
+!app/item-transfer.ts
+!app/backup.ts
 !prototype/
 prototype/**
 !prototype/auth.mjs
@@ -27,9 +26,6 @@ prototype/**
 !prototype/vault.mjs
 !public/
 public/**
-!public/index.html
-!public/style.css
-!public/app.js
 !public/icon.svg
 !public/manifest.webmanifest
 !deploy/
@@ -39,18 +35,14 @@ deploy/**
 
 !package.json
 !package-lock.json
-!app/media.mjs
-!app/media-transfer.mjs
+!app/media.ts
+!app/media-transfer.ts
 
-!public/explorer.js
-!public/personas.js
-!public/i18n.js
 
 !public/icon-192.png
 !public/icon-512.png
 !public/icon-maskable-512.png
 
-!public/narration.js
 
 !speech-spike/
 speech-spike/**
@@ -64,3 +56,23 @@ speech-spike/**
 
 !speech-spike/TRANSFORMERS-LICENSE.txt
 !speech-spike/WHISPER-LICENSE.txt
+
+!app/server.ts
+!app/generation.ts
+!app/provider-contract.ts
+!app/server-options.ts
+!app/http/
+!app/http/*.ts
+!shared/
+!shared/*.ts
+!frontend/
+!frontend/**
+!vite.config.ts
+!tsconfig.json
+
+!app/config.ts
+!app/model-output.ts
+
+!app/domain.ts
+
+!app/story-state.ts

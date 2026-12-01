@@ -23,4 +23,3 @@ Required targets: the owner's Android device in both Firefox and Chrome, tested 
 7. Watch accuracy, silent/noisy-input hallucinations, heat, battery and memory pressure. If unusable, report failure; there is no cloud/server fallback. Typing remains available in Storychat.
 
 Audio lives only in bounded memory, released on stop/cancel/visibility/pagehide; original bytes are not persisted by this page. Review textarea content is not saved. Runtime/model cache contains static public model assets only. Microphone/audio lifecycle and stale async outcomes have deterministic fake-controller tests, but real hardware permissions/background behavior still need the owner. Browser/OS memory erasure and speech-provider behavior outside this app are not promised.
-

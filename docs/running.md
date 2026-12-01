@@ -1,6 +1,18 @@
-# Running the continuity prototype
+# Running StoryChat
 
-Use **Node 24** (tested 24.22.1). No dependency installation or build is required. Run from the repository root. The system Node 18 installation on the development PC does not work; its bundled Node 24 executable is available through the desktop runtime. Standard commands below assume `node` resolves to Node 24.
+Use **Node 24**. Run from the repository root; the commands below assume `node` resolves to Node 24. Node 18 is insufficient. Before starting or testing a source checkout, install the locked image-processing dependency and matching optional native packages:
+
+```powershell
+npm ci --ignore-scripts --include=optional
+```
+
+Build the Vue frontend before starting the application server:
+
+```powershell
+npm run build
+```
+
+Published container images already include the compiled UI and runtime dependencies; do not install or rebuild inside a deployed container. Node 24 runs the typed backend entry point directly. See [architecture and development](architecture.md) for the Vite development server and verification commands.
 
 ## Local demo
 
@@ -10,12 +22,12 @@ In PowerShell, choose a unique app password interactively:
 $storychatPassword = Read-Host 'Owner app password (at least 12 characters)' -AsSecureString
 $env:STORYCHAT_PASSWORD = [System.Net.NetworkCredential]::new('', $storychatPassword).Password
 $env:STORYCHAT_PROVIDER = 'fake'
-node app/server.mjs
+node app/server.ts
 ```
 
 Open `http://127.0.0.1:8787` on the same computer and enter that app password. Create an original adult character, fictional persona and story. The explicitly labelled fake provider demonstrates favorite-color statements, map promises/delivery, and gratitude; it is a limited deterministic example, not general AI. It makes no network or subscription requests.
 
-Create a character/persona once and reuse them in another story to check isolation. A new story snapshots their definitions. Library editing, latest-turn regeneration and export/import are implemented. Portrait uploads remain deferred. Memory removal leaves source messages intact; story deletion removes that story's logical records and memories while retaining its library definitions. Deleted data may remain in SQLite pages/backups until operational compaction; secure erasure is not claimed.
+Create a character/persona once and reuse them in another story to check isolation. A new story snapshots their definitions. Library editing, uploaded character/persona pictures, latest-turn regeneration and export/import are implemented. See the cover processing and media recovery section below for image limits and backups. Memory removal leaves source messages intact; story deletion removes that story's logical records and memories while retaining its library definitions. Deleted data may remain in SQLite pages/backups until operational compaction; secure erasure is not claimed.
 
 Stop with Ctrl+C. Clear the password from the shell when finished:
 
@@ -24,7 +36,7 @@ Remove-Item Env:STORYCHAT_PASSWORD
 $storychatPassword = $null
 ```
 
-Optional `.env.example` shows the settings; copying it to ignored `.env` requires protecting that file. It is only loaded with `node --env-file=.env app/server.mjs`. Never commit a configured `.env` or put passwords in terminal history. The owner password is separate from ChatGPT consent.
+Optional `.env.example` shows the settings; copying it to ignored `.env` requires protecting that file. It is only loaded with `node --env-file=.env app/server.ts`. Never commit a configured `.env` or put passwords in terminal history. The owner password is separate from ChatGPT consent.
 
 ## Owner's ChatGPT connection
 
@@ -37,7 +49,7 @@ node prototype/cli.mjs models <selected-account-id>
 $env:STORYCHAT_PROVIDER = 'chatgpt'
 $env:STORYCHAT_ACCOUNT_ID = '<selected-account-id>'
 $env:STORYCHAT_MODEL = '<a-model-slug-from-that-catalog>'
-node app/server.mjs
+node app/server.ts
 ```
 
 For an existing registration, use `auth <selected-account-id>` instead of creating a new one. Do not paste tokens or callback URLs into chat. Configure one account ID and one model explicitly. ChatGPT is the default mode; missing configuration/sign-in keeps existing stories readable and reports an actionable error. There is no fallback provider or automatic inference retry. Requests use the same owner's ChatGPT allowance. Manage connected sessions and allowance in the provider's settings.
@@ -61,7 +73,7 @@ node app/test.mjs
 node prototype/test.mjs
 ```
 
-The milestone 3 application suite passes all 44 checks on Linux, with no skips. Windows skips two Linux lifecycle checks. The provider/setup suite passes 62 checks on Linux; Windows skips its Linux launcher check. Actual Linux containers also pass CLI stdin handoff and replay-after-replacement checks. See [deployment verification](deployment-verification.md). All ordinary tests use synthetic data, fake/scripted providers and temporary databases. Windows owner-only ACL tests and local HTTP tests require a runtime outside the restricted desktop sandbox; ACLs must not be weakened to run them.
+Use the test runner summaries for current check counts and platform skips. Windows skips Linux-only lifecycle/launcher checks; Linux container results are recorded separately in the release evidence in [project.md](../project.md). Historical milestone 3 container evidence includes CLI stdin handoff and replay-after-replacement checks; see [deployment verification](deployment-verification.md). All ordinary tests use synthetic data, fake/scripted providers and temporary databases. Windows owner-only ACL tests and local HTTP tests require a runtime outside the restricted desktop sandbox; ACLs must not be weakened to run them.
 
 The optional live evaluation is **never** included in `test`. With an authorized account configured and app stopped, explicitly set `STORYCHAT_LIVE_EVAL=yes` and run `node app/evaluate-live.mjs`. It sends at most four requests, stopping on the first failed assertion, and keeps only synthetic evaluation data under ignored `data/live-evaluation/`. Seven filler turns are deterministic, so it measures live recall of persisted state without spending seven extra requests. Results are a bounded quality sample; no recurring work is scheduled.
 
@@ -101,8 +113,8 @@ Media-aware backups use a versioned `storychat-media` JSON envelope containing t
 Stop the application before using the offline backup CLI so the runtime lock can be acquired. Example operator commands inside a one-off container with the story/media volumes and a private backup directory mounted are:
 
 ```sh
-STORYCHAT_MEDIA_DIR=/var/lib/storychat/media node app/backup.mjs backup /var/lib/storychat/stories/storychat.sqlite /backup/storychat-with-media.json
-STORYCHAT_MEDIA_DIR=/restore/media node app/backup.mjs restore /backup/storychat-with-media.json /restore/stories/storychat.sqlite
+STORYCHAT_MEDIA_DIR=/var/lib/storychat/media node app/backup.ts backup /var/lib/storychat/stories/storychat.sqlite /backup/storychat-with-media.json
+STORYCHAT_MEDIA_DIR=/restore/media node app/backup.ts restore /backup/storychat-with-media.json /restore/stories/storychat.sqlite
 ```
 
 Restore into an isolated, empty destination first and verify character covers and stories using fake inference. Existing database destinations are never overwritten. Asset IDs, checksums and required references are validated; newly staged assets are removed on a failed import. The CLI requires the destination directory to be writable by UID/GID 1000 in the container. Copy the verified backup off the host, then recreate the original stack normally; do not remove named volumes.

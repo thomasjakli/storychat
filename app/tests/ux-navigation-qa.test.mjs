@@ -1,6 +1,85 @@
-import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
-const script=readFileSync(new URL('../../public/app.js',import.meta.url),'utf8');
-function fn(name){const start=script.indexOf('async function '+name+'(');return script.slice(start,script.indexOf('\n}',start)+2);}
-test('late library refresh cannot replace a newer story or relocked view',async()=>{for(const change of ['navigation','session']){let finish;const state={story:{id:'old'},sessionEpoch:1};let viewed=false;const c=vm.createContext({state,api:()=>new Promise(resolve=>finish=resolve),saveDraft(){},saveReading(){},stopPolling(){},closeInspector(){},renderLibrary(){viewed=true;},view(){viewed=true;}});vm.runInContext('let storyNavigationEpoch=0;'+fn('loadLibrary'),c);const pending=vm.runInContext('loadLibrary()',c);state.story={id:'new'};if(change==='navigation')vm.runInContext('storyNavigationEpoch++',c);else state.sessionEpoch++;finish({stories:[]});await pending;assert.equal(state.story.id,'new');assert.equal(viewed,false);}});
-test('slow story response cannot reopen a story after navigation elsewhere',async()=>{let finish;const state={story:null,session:{authenticated:true}};let rendered=false;const c=vm.createContext({state,location:{hash:'#story/new'},api:()=>new Promise(resolve=>finish=resolve),saveDraft(){},saveReading(){},stopPolling(){},renderStory(){rendered=true;},restoreDraft(){},view(){rendered=true;},restoreReading(){},schedulePoll(){},encodeURIComponent});vm.runInContext('let storyNavigationEpoch=0;'+fn('openStory'),c);const pending=vm.runInContext("openStory('new',{fromRoute:true})",c);vm.runInContext('storyNavigationEpoch++',c);finish({id:'new'});await pending;assert.equal(state.story,null);assert.equal(rendered,false);});
-test('closing a new-story editor stops a late create response from mutating a newer draft',async()=>{let finish,calls=0,cleared=false;const nodes={'create-error':{hidden:false},'create-dialog':{open:true},'character-choice':{value:''},'persona-choice':{value:''}};const c=vm.createContext({state:{sessionEpoch:1,library:{characters:[],personas:[]}},$:id=>nodes[id],FormData:class{get(k){return {characterId:'',personaId:'p',characterName:'Original',characterDefinition:'Definition',opening:'Opening',title:'Test'}[k];}},api:()=>{calls++;return new Promise(resolve=>finish=resolve);},editorDraft:()=>({clear:()=>cleared=true}),saveNewStoryDraft(){},selectOptions(){throw Error('Stale response touched selectors');},updateNewFields(){},showNotice(){},openStory(){},t:s=>s});const marker="$('create-form').addEventListener('submit', async event => {",start=script.indexOf(marker)+marker.length,end=script.indexOf('\n});',start);vm.runInContext('let createEpoch=1;var submitCreate=async event=>{'+script.slice(start,end)+'\n};',c);const event={preventDefault(){},submitter:{disabled:false},target:{}};const pending=vm.runInContext('submitCreate',c)(event);nodes['create-dialog'].open=false;vm.runInContext('createEpoch++',c);finish({id:'new-character'});await pending;assert.equal(calls,1);assert.equal(cleared,false);assert.equal(c.state.library.characters.length,0);});
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createEpoch, parseRoute } from '../../shared/navigation.ts';
+import { createApi } from '../../frontend/services/api.ts';
+test('navigation and editor epochs reject late work after leave, close, or reopening', () => {
+  const e = createEpoch();
+  const old = e.capture();
+  assert.equal(old(), true);
+  e.invalidate();
+  assert.equal(old(), false);
+  const next = e.capture();
+  assert.equal(next(), true);
+  e.invalidate();
+  assert.equal(next(), false);
+});
+test('hash routing preserves Unicode IDs and rejects malformed URI components', () => {
+  assert.deepEqual(parseRoute('#story/a%20b'), { name: 'story', id: 'a b' });
+  assert.deepEqual(parseRoute('#persona/%E2%9C%A6'), { name: 'persona', id: '✦' });
+  assert.deepEqual(parseRoute('#story/%xx'), { name: 'stories' });
+  assert.deepEqual(parseRoute('#unexpected'), { name: 'stories' });
+});
+test('late API response cannot cross a logout/session boundary', async () => {
+  let complete;
+  const api = createApi(
+    () => {},
+    () => new Promise((r) => (complete = r)),
+  );
+  const pending = api.request('/api/library');
+  api.invalidate();
+  complete(Response.json({ private: 'old session' }));
+  await assert.rejects(pending, { code: 'stale_session' });
+});
+test('logout during JSON parsing also rejects the old response', async () => {
+  let complete;
+  const api = createApi(
+    () => {},
+    async () => ({ ok: true, json: () => new Promise((r) => (complete = r)) }),
+  );
+  const pending = api.request('/api/library');
+  await new Promise((r) => setImmediate(r));
+  api.invalidate();
+  complete({ private: 'old session' });
+  await assert.rejects(pending, { code: 'stale_session' });
+});
+test('API errors are allowlisted and unauthorized responses lock the UI', async () => {
+  let locked = 0;
+  const api = createApi(
+    () => locked++,
+    async () =>
+      Response.json({ error: { code: 'capacity', message: 'SECRET_SENTINEL' } }, { status: 409 }),
+  );
+  await assert.rejects(
+    api.request('/api/media'),
+    (e) =>
+      e.code === 'capacity' &&
+      e.status === 409 &&
+      e.message.includes('storage is full') &&
+      !e.message.includes('SECRET'),
+  );
+  const auth = createApi(
+    () => locked++,
+    async () => Response.json({ error: { code: 'unauthorized' } }, { status: 401 }),
+  );
+  await assert.rejects(auth.request('/api/library'));
+  assert.equal(locked, 1);
+});
+
+test('stale unauthorized JSON cannot lock a newly opened session', async () => {
+  let complete;
+  let locks = 0;
+  const api = createApi(
+    () => locks++,
+    async (path) =>
+      path === '/api/old'
+        ? { ok: false, status: 401, json: () => new Promise((resolve) => (complete = resolve)) }
+        : Response.json({ authenticated: true }),
+  );
+  const old = api.request('/api/old');
+  await new Promise((resolve) => setImmediate(resolve));
+  api.invalidate();
+  assert.deepEqual(await api.request('/api/session'), { authenticated: true });
+  complete({ error: { code: 'unauthorized' } });
+  await assert.rejects(old, { code: 'stale_session' });
+  assert.equal(locks, 0);
+});
