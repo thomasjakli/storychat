@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Store } from '../store.ts';
 import { exportData, importData } from '../transfer.ts';
 import { backupDatabase, restoreDatabase } from '../backup.ts';
-import { createProvider } from '../provider.mjs';
+import { createProvider } from '../provider.ts';
 test('logical backup restores synthetic state into isolated fake instance and refuses overwrite', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'storychat-backup-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

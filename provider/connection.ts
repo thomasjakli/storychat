@@ -1,20 +1,20 @@
+import { isRecord } from './contracts.ts';
+import { errorCode } from './contracts.ts';
 // Non-secret runtime selection. Credentials remain exclusively in the protected vault.
 import { readFile, writeFile, rename, unlink, lstat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { protectDirectory } from './vault.mjs';
-import { ProviderError } from './errors.mjs';
-function invalid() {
+import { protectDirectory } from './vault.ts';
+import { ProviderError } from './errors.ts';
+function invalid(): never {
   throw new ProviderError(
     'connection_invalid',
     'Saved connection is invalid. Run connect-ssh to select an authorized account and model again.',
   );
 }
-export function validateConnection(value) {
+export function validateConnection(value: unknown) {
   if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
+    !isRecord(value) ||
     Object.keys(value).sort().join(',') !== 'accountId,model,version' ||
     value.version !== 1 ||
     typeof value.accountId !== 'string' ||
@@ -25,14 +25,14 @@ export function validateConnection(value) {
     invalid();
   return { version: 1, accountId: value.accountId, model: value.model };
 }
-export async function loadConnection(dataDirectory) {
+export async function loadConnection(dataDirectory: string) {
   const path = join(resolve(dataDirectory), 'connection.json');
   try {
     const stat = await lstat(path);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 8192) invalid();
     const bytes = await readFile(path);
     if (bytes.length > 8192) invalid();
-    let value;
+    let value: unknown;
     try {
       value = JSON.parse(bytes.toString('utf8'));
     } catch {
@@ -40,7 +40,7 @@ export async function loadConnection(dataDirectory) {
     }
     return validateConnection(value);
   } catch (error) {
-    if (error.code === 'ENOENT') return null;
+    if (errorCode(error) === 'ENOENT') return null;
     if (error instanceof ProviderError) throw error;
     throw new ProviderError(
       'connection_unavailable',
@@ -48,13 +48,13 @@ export async function loadConnection(dataDirectory) {
     );
   }
 }
-export async function saveConnection(dataDirectory, selection) {
+export async function saveConnection(dataDirectory: string, selection: unknown) {
   const value = validateConnection(selection),
     directory = resolve(dataDirectory),
     path = join(directory, 'connection.json');
   await protectDirectory(directory);
   const existing = await lstat(path).catch((error) => {
-    if (error.code === 'ENOENT') return null;
+    if (errorCode(error) === 'ENOENT') return null;
     throw error;
   });
   if (existing && (!existing.isFile() || existing.isSymbolicLink())) invalid();
@@ -64,7 +64,7 @@ export async function saveConnection(dataDirectory, selection) {
     await rename(temporary, path);
   } finally {
     await unlink(temporary).catch((error) => {
-      if (error.code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
     });
   }
   return value;

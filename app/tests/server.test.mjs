@@ -9,7 +9,7 @@ import { mkdtemp, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { acquireRuntimeLock } from '../../prototype/runtime-lock.mjs';
+import { acquireRuntimeLock } from '../../provider/runtime-lock.ts';
 const password = 'synthetic-test-password';
 const blank = (source) => ({
   reply: 'Synthetic reply.',

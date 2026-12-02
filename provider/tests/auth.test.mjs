@@ -11,7 +11,7 @@ import {
   signIn,
   ISSUER,
   RESOURCE,
-} from '../auth.mjs';
+} from '../auth.ts';
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const jwk = {
   ...publicKey.export({ format: 'jwk' }),

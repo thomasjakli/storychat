@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, unlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Vault } from '../vault.mjs';
+import { Vault } from '../vault.ts';
 import { execFileSync } from 'node:child_process';
 
 test('encrypted vault roundtrip excludes plaintext, rejects tampering and lost key, and serializes access', async (t) => {

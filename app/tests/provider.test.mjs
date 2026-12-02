@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createProvider } from '../provider.mjs';
+import { createProvider } from '../provider.ts';
 import { outputSchema } from '../store.ts';
 
 const context = (text = 'My favorite color is blue. I promise to bring the map. Thank you.') => ({

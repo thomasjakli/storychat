@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { consumeResponse } from '../stream.mjs';
-import { validateEnvelope } from '../output.mjs';
-import { checkedFetch } from '../errors.mjs';
+import { consumeResponse } from '../stream.ts';
+import { validateEnvelope } from '../output.ts';
+import { checkedFetch } from '../errors.ts';
 
 const event = (value) => `data: ${JSON.stringify(value)}\r\n\r\n`;
 const delta = (text) => ({ type: 'response.output_text.delta', delta: text });

@@ -1,1 +1,2 @@
-*.sh text eol=lf
+# Match the formatter and keep Node/shell sources portable across Windows and Linux.
+* text=auto eol=lf

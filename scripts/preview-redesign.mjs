@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Store } from '../app/store.ts';
 import { MediaStore } from '../app/media.ts';
 import { createApplication } from '../app/server.ts';
-import { acquireRuntimeLock } from '../prototype/runtime-lock.mjs';
+import { acquireRuntimeLock } from '../provider/runtime-lock.ts';
 
 const port = Number(process.env.STORYCHAT_REDESIGN_PORT || 8801);
 const host = process.env.STORYCHAT_REDESIGN_BIND_ADDRESS || '127.0.0.1';

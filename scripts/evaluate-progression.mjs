@@ -2,10 +2,10 @@
 import { execFileSync } from 'node:child_process';
 import { writeFile, mkdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { Vault } from '../prototype/vault.mjs';
-import { ChatGPTProvider } from '../prototype/provider.mjs';
+import { Vault } from '../provider/vault.ts';
+import { ChatGPTProvider } from '../provider/provider.ts';
 import { Store, outputSchema, validateOutput } from '../app/store.ts';
-import { storyInstructions } from '../app/provider.mjs';
+import { storyInstructions } from '../app/provider.ts';
 if (process.argv[2] !== '--run-six' || !process.env.STORYCHAT_EVAL_MODEL)
   throw Error(
     'Explicit --run-six and STORYCHAT_EVAL_MODEL required. Uses at most six subscription requests, no retries.',

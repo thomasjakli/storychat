@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const directory = new URL('./tests/', import.meta.url);
 const files = (await readdir(directory)).filter((name) => name.endsWith('.test.mjs')).sort();
-if (!files.length) throw new Error('No prototype tests found.');
+if (!files.length) throw new Error('No provider tests found.');
 const result = spawnSync(
   process.execPath,
   ['--test', ...files.map((name) => fileURLToPath(new URL(name, directory)))],

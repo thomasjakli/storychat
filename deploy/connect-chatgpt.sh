@@ -38,5 +38,5 @@ args=(connect-ssh); [[ -z $account ]] || args+=("$account")
 docker run --rm -i --name "$helper" --label "storychat.connection.run=$run" --network host --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 128 --tmpfs /tmp:rw,noexec,nosuid,size=64m \
   --mount "type=volume,source=$provider,target=/var/lib/storychat/provider" \
   --mount "type=volume,source=$keys,target=/var/lib/storychat/keys" \
-  -e "STORYCHAT_CALLBACK_PORT=$port" "$image" node prototype/cli.mjs "${args[@]}"
+  -e "STORYCHAT_CALLBACK_PORT=$port" "$image" node provider/cli.ts "${args[@]}"
 echo 'Connection saved. Restarting Storychat; no inference request was made.'

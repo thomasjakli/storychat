@@ -4,9 +4,9 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { connectSsh, parseSshPort } from '../cli.mjs';
-import { loadConnection, validateConnection } from '../connection.mjs';
-import { signIn } from '../auth.mjs';
+import { connectSsh, parseSshPort } from '../cli.ts';
+import { loadConnection, validateConnection } from '../connection.ts';
+import { signIn } from '../auth.ts';
 
 test('SSH ports reject malformed values before authorization', async () => {
   assert.equal(parseSshPort(), 1455);

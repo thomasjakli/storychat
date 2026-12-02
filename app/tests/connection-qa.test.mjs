@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createProvider } from '../provider.mjs';
+import { createProvider } from '../provider.ts';
 
 const id = '0123456789abcdef';
 async function fixture(t) {

@@ -37,7 +37,7 @@ passwords in shell history. Use either `STORYCHAT_PASSWORD` or the bounded UTF-8
 `STORYCHAT_PASSWORD_FILE`, never both; source password-file mode accepts at most
 1,024 bytes and strips one trailing newline before validating 12–256 characters.
 
-For live provider setup, stop the app and use [provider operations](../prototype/README.md).
+For live provider setup, stop the app and use [provider operations](../provider/README.md).
 Configure both account/model overrides or leave both empty to use saved setup selection,
 then start with `STORYCHAT_PROVIDER=chatgpt`. Missing setup keeps stories readable;
 there is no paid/fake fallback. Browser app login is separate from provider consent.
@@ -129,7 +129,7 @@ port; `-Account <id>` reuses registration, `-Account new` creates one. After con
 loss/host failure, check and restart the original container if necessary.
 
 For encrypted session transfer instead, use the
-[recipient-bound handoff procedure](../prototype/README.md#encrypted-session-handoff).
+[recipient-bound handoff procedure](../provider/README.md#encrypted-session-handoff).
 Do not copy vault/key files or reuse Codex/device-code/browser-session credentials.
 One short live test is a separate explicit owner action using their allowance; never
 loop on allowance failures or silently activate another provider.

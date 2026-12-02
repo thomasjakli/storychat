@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Store } from '../store.ts';
 import { backupDatabase, restoreDatabase } from '../backup.ts';
-import { createProvider } from '../provider.mjs';
+import { createProvider } from '../provider.ts';
 import { exportData, validateTransfer } from '../transfer.ts';
 test('offline thought backup restores canonical blocks and ledger without credential data or inference', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'storychat-thought-'));

@@ -1,11 +1,14 @@
+import { isRecord } from './contracts.ts';
+import type { Fetcher } from './contracts.ts';
 export class ProviderError extends Error {
-  constructor(code, message) {
+  code: string;
+  constructor(code: string, message: string) {
     super(message);
     this.name = 'ProviderError';
     this.code = code;
   }
 }
-export async function checkedFetch(fetcher, url, options = {}) {
+export async function checkedFetch(fetcher: Fetcher, url: string, options: RequestInit = {}) {
   let response;
   try {
     response = await fetcher(url, {
@@ -22,10 +25,13 @@ export async function checkedFetch(fetcher, url, options = {}) {
   if (!response.ok) {
     let code = 'http_' + response.status;
     try {
-      const body = await response.json();
-      const candidate = body.error?.code ?? body.error;
+      const body: unknown = await response.json();
+      const error = isRecord(body) ? body.error : undefined;
+      const candidate = isRecord(error) ? error.code : error;
       if (typeof candidate === 'string' && /^[a-z_]{1,100}$/.test(candidate)) code = candidate;
-    } catch {}
+    } catch {
+      /* Response bodies are untrusted; retain the safe HTTP status code. */
+    }
     throw new ProviderError(
       code,
       'Provider rejected the request. Check sign-in, selected account, and ChatGPT usage settings.',

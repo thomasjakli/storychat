@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Store } from './store.ts';
-import { createProvider } from './provider.mjs';
+import { createProvider } from './provider.ts';
 
 if (process.env.STORYCHAT_LIVE_EVAL !== 'yes')
   throw new Error(

@@ -1,24 +1,32 @@
 # Provider and credential operations
 
-This component supplies the application’s provider transport, supported onboarding and protected credential runtime. The CLI also offers bounded diagnostic commands. Use Node 24 for the repository. The CLI needs no npm dependencies; full application setup follows the [root README](../README.md). There is no API-key route, paid fallback, tool execution, automatic inference retry or background inference job.
+This component supplies the application’s provider transport, supported onboarding and protected credential runtime. The CLI also offers bounded diagnostic commands. Use Node 24 for the repository. Node 24 runs the TypeScript sources directly. The CLI needs no npm dependencies; full application setup follows the [root README](../README.md). There is no API-key route, paid fallback, tool execution, automatic inference retry or background inference job.
 
 From the repository root:
 
 ```powershell
-node prototype/cli.mjs fake
-node prototype/cli.mjs init
-node prototype/cli.mjs auth
-node prototype/cli.mjs accounts
-node prototype/cli.mjs models <account-id>
-node prototype/cli.mjs probe <account-id> <model-slug>
-node prototype/cli.mjs refresh <account-id>
-node prototype/cli.mjs revoke <account-id>
-node prototype/test.mjs
+node provider/cli.ts fake
+node provider/cli.ts init
+node provider/cli.ts auth
+node provider/cli.ts accounts
+node provider/cli.ts models <account-id>
+node provider/cli.ts probe <account-id> <model-slug>
+node provider/cli.ts refresh <account-id>
+node provider/cli.ts revoke <account-id>
+node provider/test.mjs
 ```
 
 Use the account ID returned by `auth` and an exact slug returned by `models`. `probe` makes **one real synthetic inference request using the selected ChatGPT allowance**. `refresh` renews credentials but does not run inference. No command selects a different account or model silently. Use `auth <account-id>` to reauthorize an existing registration. `auth` without an ID registers a separate connection. No sign-in command makes an inference request automatically.
 
 For `auth`, open the displayed OpenAI URL in a browser **on the computer running the CLI**, complete authentication and review consent yourself. The listener binds only `127.0.0.1` on an available port and expires after ten minutes. The link has no retained ID token. Do not paste callback URLs or credentials into chat. Android-first web onboarding is not implemented: a phone browser cannot complete this desktop loopback callback. No credentials from Codex, browser sessions, or other apps are read.
+
+The source directory was renamed from `prototype/` to `provider/`; existing setups
+use `node provider/cli.ts` with the same commands. No credential relocation or
+reauthorization is required by this source migration.
+Vault version 1, saved connection/handoff formats and Docker volume paths remain
+compatible with the previous image. A rollback to a pre-rename image must use its
+matching setup helper and `prototype/cli.mjs` command; the new helper invokes
+`provider/cli.ts`.
 
 The default ignored runtime locations are `data/provider-spike/credentials.enc` and `secrets/provider-spike/vault.key`. Override directory locations with `STORYCHAT_DATA_DIR` and `STORYCHAT_KEY_DIR`. Initialization applies owner-only directory permissions (owner and SYSTEM on Windows), creates a random AES-256-GCM key, and writes an encrypted credential vault atomically. The separate key file must be protected and backed up separately; encryption does not protect against compromise of the logged-in OS account or a host administrator. Unix files use mode `0600`, directories `0700`. Windows uses .NET ACLs through Windows PowerShell. ACL failure stops the operation. One exclusive runtime lock spans each command, including refresh, preventing two local CLI processes rotating the same session concurrently. Linux uses persistent advisory lock files that must never be deleted; kernel ownership is released after a crash. On Windows only, manually verify no command is running before removing a stale exclusive `.lock` marker. Do not run the same transferred refresh session concurrently on two hosts.
 
@@ -62,7 +70,7 @@ storychat_container='replace-with-container-name'
 mkdir -p "$HOME/storychat-handoff"
 chmod 700 "$HOME/storychat-handoff"
 docker exec "$storychat_container" node -e "require('node:fs').mkdirSync('/var/lib/storychat/provider/handoff',{recursive:true,mode:0o700})"
-docker exec "$storychat_container" node prototype/cli.mjs handoff-prepare /var/lib/storychat/provider/handoff/request.json
+docker exec "$storychat_container" node provider/cli.ts handoff-prepare /var/lib/storychat/provider/handoff/request.json
 docker cp "$storychat_container:/var/lib/storychat/provider/handoff/request.json" "$HOME/storychat-handoff/request.json"
 chmod 600 "$HOME/storychat-handoff/request.json"
 ```
@@ -78,7 +86,7 @@ $storychatTransfer = Join-Path (Get-Location) 'data/handoff'
 New-Item -ItemType Directory -Force -Path $storychatTransfer | Out-Null
 scp "${storychatHost}:storychat-handoff/request.json" (Join-Path $storychatTransfer 'request.json')
 if ($LASTEXITCODE -ne 0) { throw 'Request download failed' }
-node prototype/cli.mjs handoff-export $storychatAccount (Join-Path $storychatTransfer 'request.json') (Join-Path $storychatTransfer 'bundle.json')
+node provider/cli.ts handoff-export $storychatAccount (Join-Path $storychatTransfer 'request.json') (Join-Path $storychatTransfer 'bundle.json')
 if ($LASTEXITCODE -ne 0) { throw 'Handoff export failed' }
 scp (Join-Path $storychatTransfer 'bundle.json') "${storychatHost}:storychat-handoff/bundle.json"
 if ($LASTEXITCODE -ne 0) { throw 'Upload failed; retain the encrypted bundle for recovery' }
@@ -95,7 +103,7 @@ private recipient material must remain on the host. Bundle/request expiry is 24 
 
 ```sh
 chmod 600 "$HOME/storychat-handoff/bundle.json"
-docker exec -i "$storychat_container" node prototype/cli.mjs handoff-import - < "$HOME/storychat-handoff/bundle.json"
+docker exec -i "$storychat_container" node provider/cli.ts handoff-import - < "$HOME/storychat-handoff/bundle.json"
 ```
 
 Verify success/expected request and record the returned account ID. The destination

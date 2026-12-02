@@ -182,7 +182,7 @@ try {
     assert.equal(process.getuid(),1000);
     const forbidden=/(^|\/)(analysis|tests|data|secrets|\.git)(\/|$)|screenshots|\.apk$|\.env|evaluate-live/i;
     const files=[];function walk(path){for(const name of readdirSync(path)){const target=path+'/'+name;if(target==='/app/node_modules')continue;assert.ok(!forbidden.test(target), 'Excluded file in image: '+target);if(statSync(target).isDirectory())walk(target);else files.push(target.slice(5));}}
-    const sharp=(await import('sharp')).default;assert.ok(sharp.versions.vips);walk('/app');const built=files.filter(f=>f.startsWith('dist/client/'));assert.ok(built.some(f=>/^dist\/client\/assets\/.+\.js$/.test(f)));assert.ok(built.includes('dist/client/index.html'));const manifest=JSON.parse((await import('node:fs')).readFileSync('/app/speech-spike/assets.json','utf8'));const speechFiles=['index.html','app.js','style.css','worker.js','capture.js','assets.json','prepare-assets.mjs','TRANSFORMERS-LICENSE.txt','WHISPER-LICENSE.txt'].map(n=>'speech-spike/'+n).concat(manifest.files.map(f=>'speech-assets/'+f.path));for(const f of manifest.files){const b=(await import('node:fs')).readFileSync('/app/speech-assets/'+f.path);assert.equal((await import('node:crypto')).createHash('sha256').update(b).digest('hex'),f.sha256);}assert.deepEqual(files.sort(),['package.json','package-lock.json','app/item-transfer.ts','app/media.ts','app/media-transfer.ts','app/backup.ts','app/transfer.ts','app/provider.mjs','app/server.ts', 'app/config.ts', 'app/model-output.ts', 'app/http/errors.ts', 'app/http/library.ts','app/generation.ts','app/provider-contract.ts','app/server-options.ts','app/http/request.ts','app/http/static.ts','shared/errors.ts','app/store.ts','app/domain.ts','app/story-state.ts','app/context.ts','app/timeline.ts','app/narrative-time.ts','deploy/healthcheck.mjs','deploy/connect-chatgpt.sh','prototype/auth.mjs','prototype/cli.mjs','prototype/connection.mjs','prototype/errors.mjs','prototype/handoff.mjs','prototype/output.mjs','prototype/provider.mjs','prototype/runtime-lock.mjs','prototype/stream.mjs','prototype/vault.mjs','public/icon-192.png','public/icon-512.png','public/icon-maskable-512.png','public/icon.svg','public/manifest.webmanifest'].concat(speechFiles,built).sort());assert.throws(()=>writeFileSync('/app/qa-write','blocked'));
+    const sharp=(await import('sharp')).default;assert.ok(sharp.versions.vips);walk('/app');const built=files.filter(f=>f.startsWith('dist/client/'));assert.ok(built.some(f=>/^dist\/client\/assets\/.+\.js$/.test(f)));assert.ok(built.includes('dist/client/index.html'));const manifest=JSON.parse((await import('node:fs')).readFileSync('/app/speech-spike/assets.json','utf8'));const speechFiles=['index.html','app.js','style.css','worker.js','capture.js','assets.json','prepare-assets.mjs','TRANSFORMERS-LICENSE.txt','WHISPER-LICENSE.txt'].map(n=>'speech-spike/'+n).concat(manifest.files.map(f=>'speech-assets/'+f.path));for(const f of manifest.files){const b=(await import('node:fs')).readFileSync('/app/speech-assets/'+f.path);assert.equal((await import('node:crypto')).createHash('sha256').update(b).digest('hex'),f.sha256);}assert.deepEqual(files.sort(),['package.json','package-lock.json','app/item-transfer.ts','app/media.ts','app/media-transfer.ts','app/backup.ts','app/transfer.ts','app/provider.ts','app/server.ts', 'app/config.ts', 'app/model-output.ts', 'app/http/errors.ts', 'app/http/library.ts','app/generation.ts','app/provider-contract.ts','app/server-options.ts','app/http/request.ts','app/http/static.ts','shared/errors.ts','app/store.ts','app/domain.ts','app/story-state.ts','app/context.ts','app/timeline.ts','app/narrative-time.ts','deploy/healthcheck.mjs','deploy/connect-chatgpt.sh','provider/contracts.ts','provider/vault-data.ts','provider/auth.ts','provider/cli.ts','provider/connection.ts','provider/errors.ts','provider/handoff.ts','provider/output.ts','provider/provider.ts','provider/runtime-lock.ts','provider/stream.ts','provider/vault.ts','public/icon-192.png','public/icon-512.png','public/icon-maskable-512.png','public/icon.svg','public/manifest.webmanifest'].concat(speechFiles,built).sort());assert.throws(()=>writeFileSync('/app/qa-write','blocked'));
     for(const path of ['/var/lib/storychat/stories','/var/lib/storychat/provider','/var/lib/storychat/keys','/var/lib/storychat/media']){const s=statSync(path);assert.equal(s.uid,1000);assert.equal(s.mode&0o777,0o700);}
   `,
     ],
@@ -333,7 +333,7 @@ try {
     '--input-type=module',
     '-e',
     `
-    import {Vault} from './prototype/vault.mjs';
+    import {Vault} from './provider/vault.ts';
     const vault=new Vault(process.env.STORYCHAT_DATA_DIR,process.env.STORYCHAT_KEY_DIR);
     await vault.locked(async()=>{const data=await vault.load();data.accounts.qa={access_token:'SYNTHETIC_ACCESS_ONLY',refresh_token:'SYNTHETIC_REFRESH_ONLY'};await vault.save(data);console.log('SYNTHETIC_VAULT_READY');await new Promise(()=>{});});
   `,
@@ -352,7 +352,7 @@ try {
     '--input-type=module',
     '-e',
     `
-    import {Vault} from './prototype/vault.mjs';const vault=new Vault(process.env.STORYCHAT_DATA_DIR,process.env.STORYCHAT_KEY_DIR);
+    import {Vault} from './provider/vault.ts';const vault=new Vault(process.env.STORYCHAT_DATA_DIR,process.env.STORYCHAT_KEY_DIR);
     try{await vault.locked(async()=>{});process.exit(8);}catch(error){if(error.code!=='runtime_locked')throw error;}
   `,
   ]);
@@ -365,7 +365,7 @@ try {
     '--input-type=module',
     '-e',
     `
-    import {Vault} from './prototype/vault.mjs';import {readFileSync,statSync} from 'node:fs';import assert from 'node:assert/strict';
+    import {Vault} from './provider/vault.ts';import {readFileSync,statSync} from 'node:fs';import assert from 'node:assert/strict';
     const vault=new Vault(process.env.STORYCHAT_DATA_DIR,process.env.STORYCHAT_KEY_DIR);
     await vault.locked(async()=>{const data=await vault.load();assert.equal(data.accounts.qa.refresh_token,'SYNTHETIC_REFRESH_ONLY');assert.ok(!readFileSync(vault.file).includes(Buffer.from('SYNTHETIC_')));assert.equal(statSync(vault.keyFile).mode&0o777,0o600);data.accounts.qa.refresh_token='SYNTHETIC_ROTATED_ONLY';await vault.save(data);});
   `,
@@ -379,14 +379,14 @@ try {
     '--input-type=module',
     '-e',
     String.raw`
-    import assert from 'node:assert/strict';import {createHash} from 'node:crypto';import {execFileSync} from 'node:child_process';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {Vault} from './prototype/vault.mjs';
+    import assert from 'node:assert/strict';import {createHash} from 'node:crypto';import {execFileSync} from 'node:child_process';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {Vault} from './provider/vault.ts';
     const targetEnvironment={...process.env,STORYCHAT_DATA_DIR:'/var/lib/storychat/provider/qa-handoff-target',STORYCHAT_KEY_DIR:'/var/lib/storychat/keys/qa-handoff-target'};
     const sourceEnvironment={...process.env,STORYCHAT_DATA_DIR:'/tmp/qa-handoff-source',STORYCHAT_KEY_DIR:'/tmp/qa-handoff-source-key'};
     const target=new Vault(targetEnvironment.STORYCHAT_DATA_DIR,targetEnvironment.STORYCHAT_KEY_DIR),source=new Vault(sourceEnvironment.STORYCHAT_DATA_DIR,sourceEnvironment.STORYCHAT_KEY_DIR);
     const marker='SYNTHETIC_HANDOFF_TOKEN_ONLY';const account={client_id:'synthetic-handoff-client',subject:'synthetic-handoff-subject',issuer:'https://auth.openai.com',scopes:['chatgpt.tokens.use.direct'],expires_at:Date.now()+3600000,access_token:marker+'_ACCESS',refresh_token:marker+'_REFRESH',id_token:marker+'_ID'};
     // The NUL separator must match the existing onboarding identity convention.
     const realAccountId=createHash('sha256').update(account.client_id+String.fromCharCode(0)+account.subject).digest('hex').slice(0,16);
-    function cli(environment,args,input){const output=execFileSync(process.execPath,['prototype/cli.mjs',...args],{env:environment,encoding:'utf8',...(input?{input}:{})});assert.ok(!output.includes(marker));assert.ok(!output.includes('PRIVATE KEY'));return JSON.parse(output);}
+    function cli(environment,args,input){const output=execFileSync(process.execPath,['provider/cli.ts',...args],{env:environment,encoding:'utf8',...(input?{input}:{})});assert.ok(!output.includes(marker));assert.ok(!output.includes('PRIVATE KEY'));return JSON.parse(output);}
     await target.locked(async()=>{await target.save(await target.load());});
     const before=await target.locked(()=>target.load());
     await source.locked(async()=>{const data=await source.load();data.accounts[realAccountId]=account;await source.save(data);});
@@ -418,12 +418,12 @@ try {
     '--input-type=module',
     '-e',
     String.raw`
-    import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {execFileSync} from 'node:child_process';import {Vault} from './prototype/vault.mjs';
+    import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {execFileSync} from 'node:child_process';import {Vault} from './provider/vault.ts';
     const environment={...process.env,STORYCHAT_DATA_DIR:'/var/lib/storychat/provider/qa-handoff-target',STORYCHAT_KEY_DIR:'/var/lib/storychat/keys/qa-handoff-target'};
     const expected=JSON.parse(readFileSync('/var/lib/storychat/provider/qa-handoff-check.json','utf8'));
     const vault=new Vault(environment.STORYCHAT_DATA_DIR,environment.STORYCHAT_KEY_DIR);
     await vault.locked(async()=>{const data=await vault.load();assert.equal(data.hostId,expected.hostId);assert.equal(data.handoff.requests[expected.requestId].state,'consumed');assert.equal(data.accounts[expected.accountId].refresh_token,'SYNTHETIC_HANDOFF_TOKEN_ONLY_ROTATED');});
-    const output=execFileSync(process.execPath,['prototype/cli.mjs','handoff-import','/var/lib/storychat/provider/qa-handoff-bundle.json'],{env:environment,encoding:'utf8'});assert.equal(JSON.parse(output).alreadyImported,true);assert.ok(!output.includes('SYNTHETIC_HANDOFF_TOKEN_ONLY'));
+    const output=execFileSync(process.execPath,['provider/cli.ts','handoff-import','/var/lib/storychat/provider/qa-handoff-bundle.json'],{env:environment,encoding:'utf8'});assert.equal(JSON.parse(output).alreadyImported,true);assert.ok(!output.includes('SYNTHETIC_HANDOFF_TOKEN_ONLY'));
     await vault.locked(async()=>{assert.equal((await vault.load()).accounts[expected.accountId].refresh_token,'SYNTHETIC_HANDOFF_TOKEN_ONLY_ROTATED');});
   `,
   ]);
@@ -438,7 +438,7 @@ try {
       '--input-type=module',
       '-e',
       String.raw`
-    import assert from 'node:assert/strict';import {Store} from './app/store.ts';import {backupDatabase,restoreDatabase} from './app/backup.ts';import {createProvider} from './app/provider.mjs';
+    import assert from 'node:assert/strict';import {Store} from './app/store.ts';import {backupDatabase,restoreDatabase} from './app/backup.ts';import {createProvider} from './app/provider.ts';
     const source='/tmp/source/story.sqlite',destination='/tmp/restored/story.sqlite',file='/tmp/story-backup.json';
     let store=new Store(source);const c=store.createCharacter({name:'Synthetic adult keeper',definition:'Original synthetic fixture.'}),p=store.createPersona({name:'Synthetic adult visitor',definition:'Original synthetic fixture.'});
     const story=store.createStory({characterId:c.id,personaId:p.id,title:'Synthetic recovery'}),provider=await createProvider({mode:'fake'});

@@ -21,7 +21,8 @@
     "app/**/*.ts",
     "vite.config.ts",
     "browser-tests/**/*.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "provider/**/*.ts"
   ],
   "exclude": ["node_modules", "dist", "data"]
 }

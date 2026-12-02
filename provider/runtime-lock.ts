@@ -1,6 +1,7 @@
+import { errorCode } from './contracts.ts';
 import { open, unlink } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
-import { ProviderError } from './errors.mjs';
+import { ProviderError } from './errors.ts';
 
 const locked = () =>
   new ProviderError(
@@ -9,13 +10,13 @@ const locked = () =>
   );
 
 /** One host/filesystem, one owner. Never unlink a Linux advisory-lock inode. */
-export async function acquireRuntimeLock(path) {
+export async function acquireRuntimeLock(path: string) {
   if (process.platform !== 'linux') {
     let handle;
     try {
       handle = await open(path, 'wx', 0o600);
     } catch (error) {
-      if (error.code === 'EEXIST') throw locked();
+      if (errorCode(error) === 'EEXIST') throw locked();
       throw new ProviderError(
         'runtime_permissions',
         'Protected runtime lock path is inaccessible. Check owner permissions.',
@@ -76,7 +77,7 @@ export async function acquireRuntimeLock(path) {
     });
     helper.once('error', () => resolve(null));
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     let output = '',
       finished = false;
     const timer = setTimeout(
@@ -89,7 +90,7 @@ export async function acquireRuntimeLock(path) {
         ),
       5000,
     );
-    function done(error) {
+    function done(error?: Error) {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
@@ -132,7 +133,7 @@ export async function acquireRuntimeLock(path) {
       ),
     );
   });
-  let releasing;
+  let releasing: Promise<void> | undefined;
   return {
     release() {
       if (releasing) return releasing;

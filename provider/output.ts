@@ -1,4 +1,10 @@
-import { ProviderError } from './errors.mjs';
+import { isRecord } from './contracts.ts';
+import { ProviderError } from './errors.ts';
+
+export interface Envelope {
+  reply: string;
+  memories: { kind: 'fact' | 'intention' | 'completed_event'; text: string; source: string }[];
+}
 export const envelopeSchema = {
   type: 'object',
   additionalProperties: false,
@@ -20,25 +26,22 @@ export const envelopeSchema = {
     },
   },
 };
-export function validateEnvelope(text, allowedSources) {
-  const fail = () => {
+export function validateEnvelope(text: string, allowedSources: string[]): Envelope {
+  function fail(): never {
     throw new ProviderError(
       'invalid_output',
       'Completed output failed validation; no state was applied.',
     );
-  };
+  }
   if (typeof text !== 'string' || text.length > 65536) fail();
-  let value;
+  let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
     fail();
   }
-  const exact = (v, keys) =>
-    v &&
-    typeof v === 'object' &&
-    !Array.isArray(v) &&
-    Object.keys(v).sort().join(',') === keys.sort().join(',');
+  const exact = (v: unknown, keys: string[]): v is Record<string, unknown> =>
+    isRecord(v) && Object.keys(v).sort().join(',') === keys.sort().join(',');
   if (
     !exact(value, ['reply', 'memories']) ||
     typeof value.reply !== 'string' ||
@@ -51,13 +54,15 @@ export function validateEnvelope(text, allowedSources) {
   for (const memory of value.memories) {
     if (
       !exact(memory, ['kind', 'text', 'source']) ||
+      typeof memory.kind !== 'string' ||
       !['fact', 'intention', 'completed_event'].includes(memory.kind) ||
       typeof memory.text !== 'string' ||
       !memory.text.trim() ||
       memory.text.length > 2000 ||
+      typeof memory.source !== 'string' ||
       !allowedSources.includes(memory.source)
     )
       fail();
   }
-  return value;
+  return value as unknown as Envelope;
 }

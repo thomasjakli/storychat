@@ -5,7 +5,7 @@ on:
     branches: [master, ux/reading-first]
     paths:
       - 'app/**'
-      - 'prototype/**'
+      - 'provider/**'
       - 'public/**'
       - 'frontend/**'
       - 'shared/**'
@@ -27,7 +27,7 @@ on:
   pull_request:
     paths:
       - 'app/**'
-      - 'prototype/**'
+      - 'provider/**'
       - 'public/**'
       - 'frontend/**'
       - 'shared/**'
@@ -85,7 +85,7 @@ jobs:
       - name: Synthetic application checks
         run: node app/test.mjs
       - name: Synthetic subscription-adapter checks
-        run: node prototype/test.mjs
+        run: node provider/test.mjs
       - name: Validate parameterized Compose
         env:
           STORYCHAT_IMAGE: storychat-ci:${{ github.sha }}

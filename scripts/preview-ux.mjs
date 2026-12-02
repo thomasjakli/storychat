@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { acquireRuntimeLock } from '../prototype/runtime-lock.mjs';
+import { acquireRuntimeLock } from '../provider/runtime-lock.ts';
 import { Store } from '../app/store.ts';
 import { MediaStore } from '../app/media.ts';
 import { createApplication } from '../app/server.ts';

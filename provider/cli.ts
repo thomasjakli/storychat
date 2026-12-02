@@ -1,28 +1,46 @@
+import type { Account, Model } from './contracts.ts';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { Vault } from './vault.mjs';
-import { signIn } from './auth.mjs';
-import { ChatGPTProvider, FakeProvider } from './provider.mjs';
-import { ProviderError } from './errors.mjs';
-import { prepareHandoff, exportHandoff, importHandoff } from './handoff.mjs';
-import { loadConnection, saveConnection } from './connection.mjs';
+import { Vault } from './vault.ts';
+import { signIn } from './auth.ts';
+import { ChatGPTProvider, FakeProvider } from './provider.ts';
+import { ProviderError } from './errors.ts';
+import { prepareHandoff, exportHandoff, importHandoff } from './handoff.ts';
+import { loadConnection, saveConnection } from './connection.ts';
 import { createInterface } from 'node:readline/promises';
+
+interface ConnectOptions {
+  accountId?: string;
+  port?: number;
+  authenticate?: typeof signIn;
+  makeProvider?: (
+    account: Account,
+    persist: (account: Account) => Promise<void>,
+  ) => { listModels(): Promise<Model[]> };
+  ask?: (question: string) => Promise<string>;
+  showUrl?: (url: string) => void;
+  report?: (message: string) => void;
+}
+function argument(value: string | undefined): string {
+  if (!value) throw new Error('Missing command argument. Use help.');
+  return value;
+}
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [command, accountId, model, bundleOutput] = process.argv.slice(2);
-const help = `Storychat subscription-only feasibility CLI
-  node prototype/cli.mjs init
-  node prototype/cli.mjs auth [saved-account-id]
-  node prototype/cli.mjs connect-ssh [saved-account-id|new]
-  node prototype/cli.mjs accounts
-  node prototype/cli.mjs models <account-id>
-  node prototype/cli.mjs probe <account-id> <model-slug>
-  node prototype/cli.mjs refresh <account-id>
-  node prototype/cli.mjs revoke <account-id>
-  node prototype/cli.mjs handoff-prepare <request-output>
-  node prototype/cli.mjs handoff-export <account-id> <request-file> <bundle-output>
-  node prototype/cli.mjs handoff-import <bundle-file|->
-  node prototype/cli.mjs fake [success|denied|interrupted|invalid]
+const help = `Storychat provider CLI
+  node provider/cli.ts init
+  node provider/cli.ts auth [saved-account-id]
+  node provider/cli.ts connect-ssh [saved-account-id|new]
+  node provider/cli.ts accounts
+  node provider/cli.ts models <account-id>
+  node provider/cli.ts probe <account-id> <model-slug>
+  node provider/cli.ts refresh <account-id>
+  node provider/cli.ts revoke <account-id>
+  node provider/cli.ts handoff-prepare <request-output>
+  node provider/cli.ts handoff-export <account-id> <request-file> <bundle-output>
+  node provider/cli.ts handoff-import <bundle-file|->
+  node provider/cli.ts fake [success|denied|interrupted|invalid]
 No API-key route or paid fallback. Probe sends one synthetic request using your ChatGPT plan.
 Manage usage: https://chatgpt.com/#settings/Usage`;
 export function parseSshPort(value = '1455') {
@@ -40,7 +58,7 @@ export function parseSshPort(value = '1455') {
   return port;
 }
 export async function connectSsh(
-  vault,
+  vault: Vault,
   {
     accountId: requested,
     port = 1455,
@@ -49,7 +67,7 @@ export async function connectSsh(
     ask,
     showUrl = (url) => console.log(url),
     report = (message) => console.log(message),
-  } = {},
+  }: ConnectOptions = {},
 ) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
     throw new ProviderError(
@@ -86,9 +104,15 @@ export async function connectSsh(
     report(
       `Continue with ChatGPT using the SSH-forwarded callback on 127.0.0.1:${port}. Open the link in your local browser.`,
     );
-    const account = await authenticate(data.hostId, data.accounts[selected], showUrl, undefined, {
-      port,
-    });
+    const account = await authenticate(
+      data.hostId,
+      selected ? data.accounts[selected] : undefined,
+      showUrl,
+      undefined,
+      {
+        port,
+      },
+    );
     const id = createHash('sha256')
       .update(account.client_id + '\0' + account.subject)
       .digest('hex')
@@ -123,7 +147,9 @@ export async function connectSsh(
     models.forEach((item, index) =>
       report(
         `${index + 1}. ${String(item.display_name ?? item.slug)
-          .replace(/[\x00-\x1f\x7f]/g, '')
+          .split('')
+          .filter((character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127)
+          .join('')
           .slice(0, 150)} (${item.slug})`,
       ),
     );
@@ -191,15 +217,19 @@ async function main() {
     process.env.STORYCHAT_KEY_DIR ?? resolve(root, 'secrets/provider-spike'),
   );
   if (command === 'handoff-prepare') {
-    console.log(JSON.stringify(await prepareHandoff(vault, accountId)));
+    console.log(JSON.stringify(await prepareHandoff(vault, argument(accountId))));
     return;
   }
   if (command === 'handoff-export') {
-    console.log(JSON.stringify(await exportHandoff(vault, accountId, model, bundleOutput)));
+    console.log(
+      JSON.stringify(
+        await exportHandoff(vault, argument(accountId), argument(model), argument(bundleOutput)),
+      ),
+    );
     return;
   }
   if (command === 'handoff-import') {
-    console.log(JSON.stringify(await importHandoff(vault, accountId)));
+    console.log(JSON.stringify(await importHandoff(vault, argument(accountId))));
     return;
   }
   if (command === 'connect-ssh') {
@@ -238,8 +268,10 @@ async function main() {
       console.log(
         'Continue with ChatGPT. Open the following authorization link in a browser on THIS computer.',
       );
-      const account = await signIn(data.hostId, data.accounts[accountId], (url) =>
-        console.log(url),
+      const account = await signIn(
+        data.hostId,
+        accountId ? data.accounts[accountId] : undefined,
+        (url) => console.log(url),
       );
       const id = createHash('sha256')
         .update(account.client_id + '\0' + account.subject)

@@ -29,9 +29,9 @@ import {
 } from './media.ts';
 import { exportData, importData, MAX_TRANSFER_BYTES } from './transfer.ts';
 import { exportItem, importItem } from './item-transfer.ts';
-import { createProvider } from './provider.mjs';
-import { protectDirectory } from '../prototype/vault.mjs';
-import { acquireRuntimeLock } from '../prototype/runtime-lock.mjs';
+import { createProvider } from './provider.ts';
+import { protectDirectory } from '../provider/vault.ts';
+import { acquireRuntimeLock } from '../provider/runtime-lock.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 /** Injectable store/provider make HTTP tests deterministic without live credentials. */

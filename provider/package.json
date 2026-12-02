@@ -1,12 +1,12 @@
 {
-  "name": "storychat-provider-spike",
+  "name": "storychat-provider",
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "test": "node test.mjs",
-    "demo": "node cli.mjs fake"
+    "demo": "node cli.ts fake"
   }
 }

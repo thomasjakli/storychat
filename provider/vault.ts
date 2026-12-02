@@ -1,10 +1,13 @@
+import type { VaultData } from './contracts.ts';
+import { validateVaultData } from './vault-data.ts';
+import { errorCode } from './contracts.ts';
 import { mkdir, readFile, writeFile, rename, unlink, chmod } from 'node:fs/promises';
 import { randomBytes, randomUUID, createCipheriv, createDecipheriv } from 'node:crypto';
 import { resolve, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { acquireRuntimeLock } from './runtime-lock.mjs';
+import { acquireRuntimeLock } from './runtime-lock.ts';
 
-async function protect(directory) {
+async function protect(directory: string) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if (process.platform === 'win32') {
     // Explicit DACL; remove inherited permissions. Paths are passed via environment, never interpolated into code.
@@ -26,13 +29,17 @@ async function protect(directory) {
 }
 export { protect as protectDirectory };
 export class Vault {
-  constructor(dataDirectory, keyDirectory) {
+  directory: string;
+  keyDirectory: string;
+  file: string;
+  keyFile: string;
+  constructor(dataDirectory: string, keyDirectory: string) {
     this.directory = resolve(dataDirectory);
     this.keyDirectory = resolve(keyDirectory);
     this.file = join(this.directory, 'credentials.enc');
     this.keyFile = join(this.keyDirectory, 'vault.key');
   }
-  async locked(action) {
+  async locked<T>(action: () => T | Promise<T>): Promise<T> {
     await protect(this.directory);
     await protect(this.keyDirectory);
     const lock = await acquireRuntimeLock(join(this.directory, '.lock'));
@@ -48,42 +55,42 @@ export class Vault {
       if (key.length !== 32) throw new Error('Invalid vault key.');
       return key;
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
       // Never replace a lost key for an existing encrypted vault.
       try {
         await readFile(this.file);
-        throw new Error('Vault key missing; restore the original key.');
+        throw new Error('Vault key missing; restore the original key.', { cause: error });
       } catch (inner) {
-        if (inner.code !== 'ENOENT') throw inner;
+        if (errorCode(inner) !== 'ENOENT') throw inner;
       }
       const key = randomBytes(32);
       await writeFile(this.keyFile, key, { flag: 'wx', mode: 0o600 });
       return key;
     }
   }
-  async load() {
+  async load(): Promise<VaultData> {
     const key = await this.key();
     let encrypted;
     try {
       encrypted = await readFile(this.file);
     } catch (error) {
-      if (error.code === 'ENOENT')
+      if (errorCode(error) === 'ENOENT')
         return { version: 1, hostId: 'urn:uuid:' + randomUUID(), accounts: {} };
       throw error;
     }
     try {
       const decipher = createDecipheriv('aes-256-gcm', key, encrypted.subarray(0, 12));
       decipher.setAuthTag(encrypted.subarray(12, 28));
-      const data = JSON.parse(
+      const data: unknown = JSON.parse(
         Buffer.concat([decipher.update(encrypted.subarray(28)), decipher.final()]).toString('utf8'),
       );
-      if (data.version !== 1 || !data.hostId || !data.accounts) throw new Error();
+      validateVaultData(data);
       return data;
     } catch {
       throw new Error('Cannot decrypt or validate vault. Restore matching credentials and key.');
     }
   }
-  async save(data) {
+  async save(data: VaultData) {
     const iv = randomBytes(12),
       cipher = createCipheriv('aes-256-gcm', await this.key(), iv);
     const bytes = Buffer.concat([cipher.update(JSON.stringify(data), 'utf8'), cipher.final()]);
@@ -96,7 +103,7 @@ export class Vault {
       await rename(temporary, this.file);
     } finally {
       await unlink(temporary).catch((error) => {
-        if (error.code !== 'ENOENT') throw error;
+        if (errorCode(error) !== 'ENOENT') throw error;
       });
     }
   }

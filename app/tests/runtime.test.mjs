@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
-import { acquireRuntimeLock } from '../../prototype/runtime-lock.mjs';
+import { acquireRuntimeLock } from '../../provider/runtime-lock.ts';
 import { createApplication, readOwnerPassword } from '../server.ts';
 import { Store } from '../store.ts';
 
@@ -101,7 +101,7 @@ test(
       [
         '--input-type=module',
         '-e',
-        `import { acquireRuntimeLock } from ${JSON.stringify(new URL('../../prototype/runtime-lock.mjs', import.meta.url).href)}; await acquireRuntimeLock(process.argv[1]); console.log('READY'); setInterval(()=>{},1000);`,
+        `import { acquireRuntimeLock } from ${JSON.stringify(new URL('../../provider/runtime-lock.ts', import.meta.url).href)}; await acquireRuntimeLock(process.argv[1]); console.log('READY'); setInterval(()=>{},1000);`,
         path,
       ],
       { stdio: ['ignore', 'pipe', 'pipe'] },

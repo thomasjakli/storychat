@@ -6,8 +6,8 @@ import { Store } from './store.ts';
 import { exportData, importData } from './transfer.ts';
 import { MediaStore, MAX_MEDIA_BACKUP_BYTES } from './media.ts';
 import { exportBundle, stageBundle } from './media-transfer.ts';
-import { acquireRuntimeLock } from '../prototype/runtime-lock.mjs';
-import { protectDirectory } from '../prototype/vault.mjs';
+import { acquireRuntimeLock } from '../provider/runtime-lock.ts';
+import { protectDirectory } from '../provider/vault.ts';
 export async function backupDatabase(
   database: string,
   output: string,

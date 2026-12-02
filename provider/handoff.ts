@@ -1,3 +1,12 @@
+import type {
+  Account,
+  VaultData,
+  HandoffHeader,
+  HandoffRequest,
+  HandoffBundle,
+} from './contracts.ts';
+import type { Vault } from './vault.ts';
+import { errorCode } from './contracts.ts';
 // Same-owner session move. Transfer requests and bundles over authenticated SSH.
 // Recipient encryption protects tokens; it does not authenticate a substituted public request.
 import {
@@ -15,8 +24,8 @@ import {
 } from 'node:crypto';
 import { readFile, writeFile, lstat, realpath, link, unlink, open } from 'node:fs/promises';
 import { resolve, dirname, join } from 'node:path';
-import { protectDirectory } from './vault.mjs';
-import { ProviderError } from './errors.mjs';
+import { protectDirectory } from './vault.ts';
+import { ProviderError } from './errors.ts';
 
 const TTL = 24 * 60 * 60 * 1000;
 const MAX_FILE = 256 * 1024;
@@ -35,8 +44,18 @@ const accountKeys = [
   'expires_at',
   'token_type',
 ];
-const secretKeys = ['access_token', 'refresh_token', 'id_token', 'scopes', 'expires_at'];
-const fail = (code = 'invalid') => {
+const secretKeys = ['access_token', 'refresh_token', 'id_token', 'scopes', 'expires_at'] as const;
+function fail(
+  code:
+    | 'invalid'
+    | 'expired'
+    | 'recipient'
+    | 'active'
+    | 'replay'
+    | 'output'
+    | 'account'
+    | 'source_active' = 'invalid',
+): never {
   throw new ProviderError(
     'handoff_' + code,
     {
@@ -54,17 +73,21 @@ const fail = (code = 'invalid') => {
         'Source account was authorized again after this handoff. Existing credentials and recovery journal were preserved; do not republish the earlier session. Review and disconnect obsolete sessions in ChatGPT Settings before preparing a fresh handoff.',
     }[code] ?? 'Handoff failed safely.',
   );
-};
-const hash = (value) =>
+}
+const hash = (value: unknown) =>
   createHash('sha256')
     .update(typeof value === 'string' ? value : JSON.stringify(value))
     .digest('hex');
-const accountIdFor = (account) =>
+const accountIdFor = (account: Pick<Account, 'client_id' | 'subject'>) =>
   createHash('sha256')
     .update(account.client_id + '\0' + account.subject)
     .digest('hex')
     .slice(0, 16);
-const exact = (value, allowed, required = allowed) => {
+function exact(
+  value: unknown,
+  allowed: string[],
+  required = allowed,
+): asserts value is Record<string, unknown> {
   if (
     !value ||
     typeof value !== 'object' ||
@@ -73,22 +96,27 @@ const exact = (value, allowed, required = allowed) => {
     !required.every((key) => Object.hasOwn(value, key))
   )
     fail();
-};
-const bounded = (value, max) =>
+}
+const bounded = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max;
-const samePath = (a, b) =>
+const samePath = (a: string, b: string) =>
   process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-function validateHeader(value, now) {
+function validateHeader(
+  value: Record<string, unknown>,
+  now: number,
+): asserts value is Record<string, unknown> & HandoffHeader {
   if (
     value.version !== 1 ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value.requestId,
+      typeof value.requestId === 'string' ? value.requestId : '',
     ) ||
     !bounded(value.targetHostId, 256)
   )
     fail();
   if (
+    typeof value.createdAt !== 'number' ||
     !Number.isSafeInteger(value.createdAt) ||
+    typeof value.expiresAt !== 'number' ||
     !Number.isSafeInteger(value.expiresAt) ||
     value.createdAt <= 0 ||
     value.createdAt > now + 60000 ||
@@ -97,15 +125,15 @@ function validateHeader(value, now) {
   )
     fail('expired');
 }
-function publicKey(pem) {
+function publicKey(pem: unknown) {
   try {
     if (!bounded(pem, 2000) || !pem.startsWith('-----BEGIN PUBLIC KEY-----')) fail();
     const key = createPublicKey(pem);
     if (
       key.asymmetricKeyType !== 'rsa' ||
-      key.asymmetricKeyDetails.modulusLength !== 3072 ||
-      key.asymmetricKeyDetails.publicExponent !== 65537n ||
-      key.export({ type: 'spki', format: 'pem' }).trim() !== pem.trim()
+      key.asymmetricKeyDetails?.modulusLength !== 3072 ||
+      key.asymmetricKeyDetails?.publicExponent !== 65537n ||
+      key.export({ type: 'spki', format: 'pem' }).toString().trim() !== pem.trim()
     )
       fail();
     return key;
@@ -113,16 +141,18 @@ function publicKey(pem) {
     fail();
   }
 }
-function requestData(value, now) {
+function requestData(value: unknown, now: number): HandoffRequest {
   exact(value, requestKeys);
   validateHeader(value, now);
   publicKey(value.publicKey);
-  return value;
+  // Preserve incoming property order: existing recovery journals hash the original JSON.
+  return value as unknown as HandoffRequest;
 }
-function header(value) {
-  return Object.fromEntries(headerKeys.map((key) => [key, value[key]]));
+function header(value: HandoffHeader): HandoffHeader {
+  const { version, requestId, targetHostId, createdAt, expiresAt } = value;
+  return { version, requestId, targetHostId, createdAt, expiresAt };
 }
-function bytes(value, length, max = MAX_FILE) {
+function bytes(value: unknown, length: number | undefined, max = MAX_FILE) {
   if (!bounded(value, Math.ceil((max * 4) / 3) + 4) || !/^[A-Za-z0-9_-]+$/.test(value)) fail();
   const data = Buffer.from(value, 'base64url');
   if (
@@ -133,16 +163,17 @@ function bytes(value, length, max = MAX_FILE) {
     fail();
   return data;
 }
-function bundleData(value, now) {
+function bundleData(value: unknown, now: number): HandoffBundle {
   exact(value, bundleKeys);
   validateHeader(value, now);
   bytes(value.encryptedKey, 384);
   bytes(value.iv, 12);
   bytes(value.tag, 16);
   bytes(value.ciphertext, undefined, 65536);
-  return value;
+  // Do not normalize the object: consumed-request hashes must match older runtimes.
+  return value as unknown as HandoffBundle;
 }
-function credentialData(account, id) {
+function credentialData(account: unknown, id: string): Account {
   exact(account, accountKeys, [
     'client_id',
     'subject',
@@ -162,18 +193,19 @@ function credentialData(account, id) {
     (account.id_token !== undefined && !bounded(account.id_token, 16000)) ||
     (account.email !== undefined && !bounded(account.email, 320)) ||
     (account.token_type !== undefined && account.token_type !== 'Bearer') ||
+    typeof account.expires_at !== 'number' ||
     !Number.isSafeInteger(account.expires_at) ||
     account.expires_at <= 0 ||
     !Array.isArray(account.scopes) ||
     account.scopes.length > 32 ||
     !account.scopes.every((scope) => bounded(scope, 128)) ||
     !account.scopes.includes('chatgpt.tokens.use.direct') ||
-    id !== accountIdFor(account)
+    id !== accountIdFor({ client_id: account.client_id, subject: account.subject })
   )
     fail('account');
-  return account;
+  return account as unknown as Account;
 }
-async function inputFile(path) {
+async function inputFile(path: string): Promise<unknown> {
   let data;
   try {
     const stat = await lstat(path);
@@ -185,12 +217,12 @@ async function inputFile(path) {
   }
   if (data.length > MAX_FILE) fail();
   try {
-    return JSON.parse(data.toString('utf8'));
+    return JSON.parse(data.toString('utf8')) as unknown;
   } catch {
     fail();
   }
 }
-async function bundleInput(path) {
+async function bundleInput(path: string): Promise<unknown> {
   if (path !== '-') return inputFile(path);
   const parts = [];
   let total = 0;
@@ -200,12 +232,12 @@ async function bundleInput(path) {
     parts.push(chunk);
   }
   try {
-    return JSON.parse(Buffer.concat(parts).toString('utf8'));
+    return JSON.parse(Buffer.concat(parts).toString('utf8')) as unknown;
   } catch {
     fail();
   }
 }
-async function safeOutput(vault, output) {
+async function safeOutput(vault: Vault, output: string) {
   if (!bounded(output, 4096) || output === '-') fail('output');
   const path = resolve(output),
     parent = dirname(path);
@@ -221,7 +253,7 @@ async function safeOutput(vault, output) {
   try {
     if (!samePath(await realpath(parent), parent)) fail('output');
     const stat = await lstat(path).catch((error) => {
-      if (error.code === 'ENOENT') return null;
+      if (errorCode(error) === 'ENOENT') return null;
       throw error;
     });
     if (stat && (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_FILE)) fail('output');
@@ -231,11 +263,11 @@ async function safeOutput(vault, output) {
   }
   return path;
 }
-async function publish(path, value) {
+async function publish(path: string, value: unknown) {
   const text = JSON.stringify(value, null, 2) + '\n';
   try {
     const existing = await lstat(path).catch((error) => {
-      if (error.code === 'ENOENT') return null;
+      if (errorCode(error) === 'ENOENT') return null;
       throw error;
     });
     if (existing) {
@@ -261,7 +293,7 @@ async function publish(path, value) {
       await link(temp, path);
     } finally {
       await unlink(temp).catch((error) => {
-        if (error.code !== 'ENOENT') throw error;
+        if (errorCode(error) !== 'ENOENT') throw error;
       });
     }
   } catch (error) {
@@ -269,7 +301,7 @@ async function publish(path, value) {
     fail('output');
   }
 }
-function ledger(data) {
+function ledger(data: VaultData) {
   data.handoff ??= { requests: {}, exports: {} };
   if (
     !data.handoff.requests ||
@@ -280,10 +312,10 @@ function ledger(data) {
     fail();
   return data.handoff;
 }
-function keyPath(vault, requestId) {
+function keyPath(vault: Vault, requestId: string) {
   return join(vault.keyDirectory, 'handoff-' + requestId + '.pem');
 }
-async function recipientKey(vault, request) {
+async function recipientKey(vault: Vault, request: HandoffRequest) {
   try {
     const path = keyPath(vault, request.requestId),
       stat = await lstat(path);
@@ -297,7 +329,7 @@ async function recipientKey(vault, request) {
     const key = createPrivateKey(await readFile(path, 'utf8'));
     if (
       key.asymmetricKeyType !== 'rsa' ||
-      key.asymmetricKeyDetails.modulusLength !== 3072 ||
+      key.asymmetricKeyDetails?.modulusLength !== 3072 ||
       createPublicKey(key).export({ type: 'spki', format: 'pem' }) !== request.publicKey
     )
       fail('recipient');
@@ -307,7 +339,11 @@ async function recipientKey(vault, request) {
   }
 }
 
-export async function prepareHandoff(vault, requestOutput, { now = Date.now() } = {}) {
+export async function prepareHandoff(
+  vault: Vault,
+  requestOutput: string,
+  { now = Date.now() } = {},
+) {
   return vault.locked(async () => {
     const output = await safeOutput(vault, requestOutput);
     const data = await vault.load(),
@@ -353,10 +389,10 @@ export async function prepareHandoff(vault, requestOutput, { now = Date.now() } 
 }
 
 export async function exportHandoff(
-  vault,
-  accountId,
-  requestFile,
-  bundleOutput,
+  vault: Vault,
+  accountId: string,
+  requestFile: string,
+  bundleOutput: string,
   { now = Date.now(), writeOutput = publish } = {},
 ) {
   return vault.locked(async () => {
@@ -407,7 +443,7 @@ export async function exportHandoff(
         const existing = await readFile(output, 'utf8');
         if (existing !== JSON.stringify(bundle, null, 2) + '\n') fail('output');
       } catch (error) {
-        if (error.code !== 'ENOENT') {
+        if (errorCode(error) !== 'ENOENT') {
           if (error instanceof ProviderError) throw error;
           fail('output');
         }
@@ -435,7 +471,7 @@ export async function exportHandoff(
   });
 }
 
-export async function importHandoff(vault, bundleFile, { now = Date.now() } = {}) {
+export async function importHandoff(vault: Vault, bundleFile: string, { now = Date.now() } = {}) {
   return vault.locked(async () => {
     const bundle = bundleData(await bundleInput(bundleFile), now);
     const data = await vault.load(),
@@ -453,7 +489,7 @@ export async function importHandoff(vault, bundleFile, { now = Date.now() } = {}
       return { accountId: entry.accountId, requestId: bundle.requestId, alreadyImported: true };
     }
     if (entry.state !== 'pending') fail('recipient');
-    let payload;
+    let payload: unknown;
     try {
       const keyObject = await recipientKey(vault, entry.request);
       const key = privateDecrypt(
@@ -474,11 +510,16 @@ export async function importHandoff(vault, bundleFile, { now = Date.now() } = {}
       fail('recipient');
     }
     exact(payload, ['version', 'accountId', 'account']);
-    if (payload.version !== 1 || !/^[0-9a-f]{16}$/.test(payload.accountId)) fail();
-    credentialData(payload.account, payload.accountId);
+    if (
+      payload.version !== 1 ||
+      typeof payload.accountId !== 'string' ||
+      !/^[0-9a-f]{16}$/.test(payload.accountId)
+    )
+      fail();
+    const importedAccount = credentialData(payload.account, payload.accountId);
     const existing = data.accounts[payload.accountId];
     if (existing && secretKeys.some((field) => Object.hasOwn(existing, field))) fail('active');
-    data.accounts[payload.accountId] = payload.account;
+    data.accounts[payload.accountId] = importedAccount;
     Object.assign(entry, { state: 'consumed', bundleHash, accountId: payload.accountId });
     await vault.save(data); // Durable replay ledger and credentials committed together, before key deletion.
     await unlink(keyPath(vault, bundle.requestId)).catch(() => {});

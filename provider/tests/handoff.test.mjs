@@ -4,8 +4,8 @@ import { mkdtemp, readFile, writeFile, rm, lstat, unlink } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { Vault } from '../vault.mjs';
-import { prepareHandoff, exportHandoff, importHandoff } from '../handoff.mjs';
+import { Vault } from '../vault.ts';
+import { prepareHandoff, exportHandoff, importHandoff } from '../handoff.ts';
 
 const idFor = (account) =>
   createHash('sha256')
@@ -53,6 +53,30 @@ async function setup(t) {
 }
 const load = (vault) => vault.locked(() => vault.load());
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
+
+test('migration preserves legacy request and bundle hashes with noncanonical JSON property order', async (t) => {
+  const f = await setup(t);
+  await prepareHandoff(f.destination, f.request);
+  const reversed = (value) => Object.fromEntries(Object.entries(value).reverse());
+  const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const request = reversed(await json(f.request));
+  await writeFile(f.request, JSON.stringify(request));
+  await exportHandoff(f.source, f.id, f.request, f.bundle);
+  assert.equal(
+    (await load(f.source)).handoff.exports[request.requestId].requestHash,
+    hash(request),
+  );
+  // An old runtime used this same hash for its persisted recovery journal.
+  await exportHandoff(f.source, f.id, f.request, f.bundle);
+  const bundle = reversed(await json(f.bundle));
+  await writeFile(f.bundle, JSON.stringify(bundle));
+  await importHandoff(f.destination, f.bundle);
+  assert.equal(
+    (await load(f.destination)).handoff.requests[request.requestId].bundleHash,
+    hash(bundle),
+  );
+  assert.equal((await importHandoff(f.destination, f.bundle)).alreadyImported, true);
+});
 
 test('handoff moves only selected session, preserves host IDs, encrypts bundle and ignores idempotent replay after rotation', async (t) => {
   const f = await setup(t),

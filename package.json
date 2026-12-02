@@ -9,13 +9,13 @@
   "scripts": {
     "start": "node app/server.ts",
     "test": "node app/test.mjs",
-    "test:prototype": "node prototype/test.mjs",
+    "test:provider": "node provider/test.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit",
-    "lint": "eslint frontend shared app/*.ts app/http/*.ts --max-warnings=0",
-    "format": "prettier --write frontend shared app prototype scripts speech-spike deploy/*.mjs *.json *.mjs .github/workflows/container.yml browser-tests *.ts",
-    "format:check": "prettier --check frontend shared app prototype scripts speech-spike deploy/*.mjs *.json *.mjs .github/workflows/container.yml browser-tests *.ts",
+    "lint": "eslint frontend shared app/*.ts app/http/*.ts provider/*.ts --max-warnings=0",
+    "format": "prettier --write frontend shared app provider scripts speech-spike deploy/*.mjs *.json *.mjs .github/workflows/container.yml browser-tests *.ts",
+    "format:check": "prettier --check frontend shared app provider scripts speech-spike deploy/*.mjs *.json *.mjs .github/workflows/container.yml browser-tests *.ts",
     "test:browser": "playwright test",
     "preview": "node scripts/preview-modernization.mjs",
     "pretest": "npm run build"

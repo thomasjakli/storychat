@@ -37,7 +37,7 @@ npm run typecheck
 npm run lint
 npm run format:check
 npm test
-npm run test:prototype
+npm run test:provider
 npm run test:browser
 ```
 
@@ -48,5 +48,5 @@ providers. See [backup/restore](deploy/README.md#backup-and-restore) before upgr
 verify restoration in separate storage with fake inference.
 
 [Project context and architecture](project.md) · [Outstanding work](planned.md) ·
-[Coding-agent rules](AGENTS.md) · [Provider setup](prototype/README.md) ·
+[Coding-agent rules](AGENTS.md) · [Provider setup](provider/README.md) ·
 [Local speech prototype](speech-spike/README.md)

@@ -1,42 +1,57 @@
-import { ISSUER, RESOURCE, verifyIdToken, tokenRecord } from './auth.mjs';
-import { checkedFetch, ProviderError } from './errors.mjs';
-import { consumeResponse } from './stream.mjs';
-import { envelopeSchema, validateEnvelope } from './output.mjs';
+import { isRecord } from './contracts.ts';
+import type { Account, Fetcher, Model, GenerationInput, StructuredInput } from './contracts.ts';
+import { ISSUER, RESOURCE, verifyIdToken, tokenRecord } from './auth.ts';
+import { checkedFetch, ProviderError } from './errors.ts';
+import { consumeResponse } from './stream.ts';
+import { envelopeSchema, validateEnvelope } from './output.ts';
 export class ChatGPTProvider {
-  constructor(account, persist, fetcher = fetch) {
-    this.account = account;
+  account: Account & { client_id: string };
+  persist: (account: Account) => Promise<void>;
+  fetcher: Fetcher;
+  refreshing: Promise<void> | null;
+  constructor(
+    account: Account,
+    persist: (account: Account) => Promise<void>,
+    fetcher: Fetcher = fetch,
+  ) {
+    if (!account.client_id)
+      throw new ProviderError('sign_in_required', 'Selected account has no registration.');
+    this.account = { ...account, client_id: account.client_id };
     this.persist = persist;
     this.fetcher = fetcher;
     this.refreshing = null;
   }
   async refresh(force = false) {
-    if (!force && this.account.access_token && this.account.expires_at > Date.now() + 60000) return;
-    if (!this.account.refresh_token)
+    if (!force && this.account.access_token && (this.account.expires_at ?? 0) > Date.now() + 60000)
+      return;
+    const refreshToken = this.account.refresh_token;
+    if (!refreshToken)
       throw new ProviderError('sign_in_required', 'Sign in to the selected account.');
     if (this.refreshing) return this.refreshing;
     this.refreshing = (async () => {
-      const tokens = await (
+      const tokens: unknown = await (
         await checkedFetch(this.fetcher, ISSUER + '/api/accounts/oauth/token', {
           method: 'POST',
           body: new URLSearchParams({
             grant_type: 'refresh_token',
             client_id: this.account.client_id,
-            refresh_token: this.account.refresh_token,
+            refresh_token: refreshToken,
             resource: RESOURCE,
           }),
         })
       ).json();
-      const claims = tokens.id_token
-        ? await verifyIdToken(tokens.id_token, {
-            clientId: this.account.client_id,
-            subject: this.account.subject,
-            fetcher: this.fetcher,
-          })
-        : undefined;
+      const claims =
+        isRecord(tokens) && tokens.id_token
+          ? await verifyIdToken(tokens.id_token, {
+              clientId: this.account.client_id,
+              subject: this.account.subject,
+              fetcher: this.fetcher,
+            })
+          : undefined;
       const replacement = tokenRecord(tokens, this.account, claims, this.account.client_id);
       // Persist rotation before allowing any subsequent request. Never retry a refresh automatically.
       await this.persist(replacement);
-      this.account = replacement;
+      this.account = { ...replacement, client_id: this.account.client_id };
     })();
     try {
       await this.refreshing;
@@ -44,25 +59,26 @@ export class ChatGPTProvider {
       this.refreshing = null;
     }
   }
-  async listModels() {
+  async listModels(): Promise<Model[]> {
     await this.refresh();
-    const data = await (
+    const data: unknown = await (
       await checkedFetch(this.fetcher, RESOURCE + '/models', {
         headers: { Authorization: 'Bearer ' + this.account.access_token },
       })
     ).json();
-    if (!Array.isArray(data.models))
+    if (!isRecord(data) || !Array.isArray(data.models))
       throw new ProviderError('invalid_catalog', 'Model catalog format was not recognized.');
     return data.models
       .filter(
-        (m) =>
+        (m: unknown): m is Record<string, unknown> & Model =>
+          isRecord(m) &&
           m.visibility === 'list' &&
           typeof m.slug === 'string' &&
           typeof m.display_name === 'string',
       )
       .map(({ slug, display_name }) => ({ slug, display_name }));
   }
-  async generate({ model, input, sourceIds, onDelta = () => {}, signal }) {
+  async generate({ model, input, sourceIds, onDelta = () => {}, signal }: GenerationInput) {
     return this.generateStructured({
       model,
       input,
@@ -75,7 +91,7 @@ export class ChatGPTProvider {
       validate: validateEnvelope,
     });
   }
-  async generateStructured({
+  async generateStructured<T>({
     model,
     input,
     sourceIds,
@@ -84,7 +100,7 @@ export class ChatGPTProvider {
     validate,
     onDelta = () => {},
     signal,
-  }) {
+  }: StructuredInput<T>): Promise<T> {
     if (!schema || typeof validate !== 'function' || typeof instructions !== 'string')
       throw new ProviderError(
         'invalid_input',
@@ -124,9 +140,11 @@ export class ChatGPTProvider {
   async revoke() {
     let confirmed = false;
     try {
-      const metadata = await (
+      const metadata: unknown = await (
         await checkedFetch(this.fetcher, ISSUER + '/.well-known/openid-configuration')
       ).json();
+      if (!isRecord(metadata) || typeof metadata.revocation_endpoint !== 'string')
+        throw new Error();
       const endpoint = new URL(metadata.revocation_endpoint);
       if (endpoint.origin !== ISSUER || endpoint.protocol !== 'https:') throw new Error();
       if (this.account.refresh_token) {
@@ -140,10 +158,18 @@ export class ChatGPTProvider {
         });
         confirmed = true;
       }
-    } catch {}
+    } catch {
+      /* Clear locally even when remote revocation cannot be confirmed. */
+    }
     // Clear locally even if remote revoke failed; preserve mapping for reauthorization.
     const cleared = { ...this.account };
-    for (const key of ['access_token', 'refresh_token', 'id_token', 'expires_at', 'scopes'])
+    for (const key of [
+      'access_token',
+      'refresh_token',
+      'id_token',
+      'expires_at',
+      'scopes',
+    ] as const)
       delete cleared[key];
     await this.persist(cleared);
     this.account = cleared;
@@ -156,13 +182,17 @@ export class ChatGPTProvider {
   }
 }
 export class FakeProvider {
+  mode: string;
   constructor(mode = 'success') {
     this.mode = mode;
   }
-  async listModels() {
+  async listModels(): Promise<Model[]> {
     return [{ slug: 'fake-story', display_name: 'Deterministic FAKE provider' }];
   }
-  async generate({ sourceIds = ['probe-user-1'], onDelta = () => {} } = {}) {
+  async generate({
+    sourceIds = ['probe-user-1'],
+    onDelta = () => {},
+  }: Partial<GenerationInput> = {}) {
     if (this.mode === 'denied')
       throw new ProviderError(
         'subscription_sharing_usage_unavailable',

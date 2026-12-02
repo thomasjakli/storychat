@@ -85,7 +85,7 @@ work; proposals do not become requirements merely by appearing there.
 ## Verification and reporting
 
 - Use Node 24 and locked dependencies. [README.md](README.md#check-and-recover) owns
-  routine commands; [deploy](deploy/README.md) and [provider](prototype/README.md)
+  routine commands; [deploy](deploy/README.md) and [provider](provider/README.md)
   READMEs own operational procedures.
 - Use deterministic fake/scripted providers for ordinary checks. Live evaluations need
   applicable bounded authorization, fixed request budgets and no automatic retries or

@@ -106,24 +106,27 @@ an activity-source pointer is a candidate for the model to verify, not semantic 
 | `app/store.ts`, `app/domain.ts`, `app/story-state.ts` | SQLite aggregates, private types, normalization and regeneration policy |
 | `app/context.ts`, `app/timeline.ts`, `app/narrative-time.ts` | Evidence budgets/selection and derived fictional chronology |
 | `app/media.ts`, `app/*transfer.ts`, `app/backup.ts` | Private sanitized media, validated transfers and offline recovery |
-| `app/provider.mjs`, `prototype/` | Model adapter, transport, onboarding, encrypted vault and runtime locks |
+| `app/provider.ts`, `provider/` | Model adapter, transport, onboarding, encrypted vault and runtime locks |
 | `speech-spike/` | Separate authenticated local-recognition prototype, not composer dictation |
 | `public/`, `dist/client/` | Install assets and compiled Vite output respectively |
-| `browser-tests/`, `app/tests/`, `prototype/tests/`, `deploy/container-smoke.mjs` | Synthetic browser, application, provider and actual-container checks |
+| `browser-tests/`, `app/tests/`, `provider/tests/`, `deploy/container-smoke.mjs` | Synthetic browser, application, provider and actual-container checks |
 
 Vue owns the DOM with explicit imports/props/events, native dialogs and keyed updates;
 there are no legacy browser globals or HTML execution from authored content. Hash
 navigation preserves bookmarks without another routing dependency. Composables suffice
 for this sole-owner app, avoiding a separate state-management service/library.
 
-Application/shared/frontend modules use strict TypeScript. Node 24 executes erasable
-server TypeScript directly; there is no server bundle/loader. Only the established
-provider/setup runtime remains JavaScript. Runtime validators remain authoritative
+Application, provider/setup, shared and frontend modules use strict TypeScript.
+Node 24 executes erasable server TypeScript directly; there is no server bundle/loader.
+Provider/setup commands use the same direct runtime. Runtime validators remain authoritative
 for external candidates regardless of static types. Vite compiles the browser app;
 Docker builds it in a separate stage, leaving tools out of the runtime image. The
 static allowlist serves only shell/install assets/generated files, not sources,
 node_modules, private storage or test fixtures. Existing engines were deliberately
-retained through the UI migration rather than replacing persistence/provider behavior.
+retained through migration rather than replacing persistence/provider behavior.
+The provider source directory is `provider/`; default private storage remains
+`data/provider-spike` and `secrets/provider-spike` for compatibility. Vault version 1,
+saved connection, handoff formats and container volume paths are unchanged.
 
 ## State and boundary contracts
 
@@ -199,7 +202,7 @@ Responses with `store:false`, waits for successful completion and validates full
 usage/cache metadata is currently discarded. Thought cancellation does not propagate
 upstream abort. Exact usage accounting, model eligibility and route capabilities need
 current official verification before integration changes; historical success is no
-unlimited-allowance guarantee. [Provider operations](prototype/README.md) owns commands.
+unlimited-allowance guarantee. [Provider operations](provider/README.md) owns commands.
 
 Containers are Linux/amd64, non-root/read-only, using four private volumes for stories,
 media, provider data and keys. Linux advisory locks survive process death without

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Store } from '../store.ts';
 import { createApplication } from '../server.ts';
-import { createProvider } from '../provider.mjs';
+import { createProvider } from '../provider.ts';
 
 const blank = (reply) => ({
   reply: reply || 'SYNTHETIC QA: The scene continues.',

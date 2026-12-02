@@ -5,8 +5,8 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { Vault } from '../vault.mjs';
-import { prepareHandoff, exportHandoff, importHandoff } from '../handoff.mjs';
+import { Vault } from '../vault.ts';
+import { prepareHandoff, exportHandoff, importHandoff } from '../handoff.ts';
 
 const marker = 'SYNTHETIC_QA_HANDOFF_SECRET';
 const account = (suffix) => ({
