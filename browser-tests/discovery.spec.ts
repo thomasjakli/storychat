@@ -190,8 +190,8 @@ test('discovery shelf shows loading, error, empty and pending states on a phone'
   await view.getByRole('button', { name: 'Find me three new stories' }).click();
   await expect(view.getByText('Looking for new stories…')).toBeVisible();
   await expect(view.getByRole('button', { name: 'Find me three new stories' })).toBeDisabled();
-  expect(submissions).toHaveLength(1);
-  expect(reads[0]).toBe(submissions[0]);
+  await expect.poll(() => submissions.length).toBe(1);
+  await expect.poll(() => reads[0]).toBe(submissions[0]);
   await page.screenshot({ path: info.outputPath('pending.png') });
   await expect(view.getByRole('heading', { name: title })).toBeVisible();
   expect(submissions).toHaveLength(1);
