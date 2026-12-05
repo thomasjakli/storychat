@@ -8,6 +8,7 @@ import NewStoryDialog from './features/stories/NewStoryDialog.vue';
 import LibraryView from './features/library/LibraryView.vue';
 import StoryView from './features/story/StoryView.vue';
 import SettingsView from './features/settings/SettingsView.vue';
+import DiscoveryView from './features/discovery/DiscoveryView.vue';
 const app = createApplicationState();
 provide(applicationKey, app);
 const password = ref(''),
@@ -88,7 +89,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', navigate));
   </header>
   <nav v-if="authenticated && route.name !== 'story'" id="app-nav" class="app-nav">
     <button
-      v-for="name in ['stories', 'characters', 'personas', 'settings']"
+      v-for="name in ['stories', 'discover', 'characters', 'personas', 'settings']"
       :id="'nav-' + name"
       :key="name"
       class="quiet"
@@ -145,6 +146,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', navigate));
         :key="route.id"
       />
       <SettingsView v-else-if="route.name === 'settings'" />
+      <DiscoveryView v-else-if="route.name === 'discover'" />
       <LibraryView
         v-else-if="['characters', 'character', 'personas', 'persona'].includes(route.name)"
         :key="libraryKind + (detail ? '-detail' : '-list')"

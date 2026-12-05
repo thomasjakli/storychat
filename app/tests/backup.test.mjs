@@ -7,6 +7,8 @@ import { Store } from '../store.ts';
 import { exportData, importData } from '../transfer.ts';
 import { backupDatabase, restoreDatabase } from '../backup.ts';
 import { createProvider } from '../provider.ts';
+import { starters } from '../discovery.ts';
+import { randomUUID } from 'node:crypto';
 test('logical backup restores synthetic state into isolated fake instance and refuses overwrite', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'storychat-backup-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -20,23 +22,51 @@ test('logical backup restores synthetic state into isolated fake instance and re
     }),
     p = store.createPersona({ name: 'Synthetic visitor', definition: 'Original adult visitor.' }),
     s = store.createStory({ characterId: c.id, personaId: p.id, title: 'Backup fixture' });
+  for (const [revision, title] of ['Vault', 'Causeway', 'Tide rules'].entries())
+    store.setLore(s.id, 'lore-' + revision, {
+      revision,
+      title,
+      text: '界'.repeat(9000),
+      alwaysInclude: revision === 2,
+    });
+  const savedLore = store.getStory(s.id).lore;
   const turn = store.beginTurn(s.id, { requestId: 'fixture', text: 'My favorite color is green.' });
   const provider = await createProvider({ mode: 'fake' });
   store.finishTurn(s.id, turn.generation.id, await provider.generate(turn.context));
   await provider.close();
+  const { id: starterId, version: _version, ...fields } = starters[0];
+  store.editDiscoveryPackage(starterId, { ...fields, background: 'A private backup fixture.' });
+  store.setDiscoveryDisposition(starterId, 'keep');
+  store.setDiscoveryDisposition(starters[1].id, 'dismiss');
+  const batchId = randomUUID();
+  store.beginDiscovery(batchId);
   store.close();
   await backupDatabase(source, file);
   await restoreDatabase(file, target);
   store = new Store(target);
+  assert.equal(store.discoveryRequest(batchId).status, 'interrupted');
+  assert.equal(store.discoveryShelf().items[0].kept, true);
+  assert.ok(!store.discoveryShelf().items.some((item) => item.id === starters[1].id));
+  assert.equal(store.discoveryPackage(starterId).background, 'A private backup fixture.');
+  store.finishDiscovery(batchId, {
+    packages: starters.map(({ id: _id, version: _version, ...item }) => item),
+  });
+  assert.equal(store.discoveryRequest(batchId).status, 'interrupted');
+  assert.equal(store.discoveryShelf().items.length, 2);
   assert.equal(store.getStory(s.id).memories[0].text, 'Favorite color: green.');
   assert.equal(store.getStory(s.id).messages.length, 2);
   assert.equal(store.getStory(s.id).generations.length, 1);
+  assert.deepEqual(store.getStory(s.id).lore, savedLore);
   assert.ok(store.load(s.id).generations[0].baseSnapshot);
   const replaced = store.beginReplacement(s.id, {
     requestId: 'restore-regenerate',
     generationId: store.getStory(s.id).generations[0].id,
     revision: store.getStory(s.id).revision,
   });
+  assert.deepEqual(
+    replaced.context.lore.map((entry) => entry.id),
+    ['lore-2'],
+  );
   const replayFake = await createProvider({ mode: 'fake' });
   store.finishTurn(s.id, replaced.generation.id, await replayFake.generate(replaced.context));
   await replayFake.close();

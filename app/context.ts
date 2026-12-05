@@ -7,9 +7,13 @@ import type {
   BaseContext,
   TimelinePoint,
 } from './domain.ts';
+import type { LoreEntry } from '../shared/contracts.ts';
+import { LORE_LIMITS } from '../shared/lore.ts';
+import { projectLore } from './lore.ts';
 // Durable state is not a prompt. Select evidence without mutating stored records.
 import { timelineContext, evidenceTimes, RELATIVE_ORIGIN_LABEL } from './timeline.ts';
 import { recallTimeEvidence, rankTimeEntries, activityStartSource } from './narrative-time.ts';
+import { flowerPreferenceCue } from './recall.ts';
 export const CONTEXT_CHARACTERS = 120000;
 export const CONTEXT_BYTES = 128000;
 const normalize = (value: string) =>
@@ -20,6 +24,46 @@ const stopwords = new Set(
     ' ',
   ),
 );
+const loreStopwords = new Set(
+  'about after also and are ask before could from had has have her here him his how into its just know like look more off one only other our out said say see she some tell than that their them there they this those through too want was were what when where which who will with would you your aber als auch auf aus bei bis bitte dann das dem den der des die doch dort durch ein eine einem einen einer etwas für hat hier ich ihm ihn ihr ihre ist kann kein mit noch nur oder sein seine sich sie sind über und uns vom von vor war was wegen weil wenn wer wie wird wir wo zum zur'.split(
+    ' ',
+  ),
+);
+const lorePhrase = (value: string) =>
+  normalize(value)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+const loreWords = (value: string) =>
+  [...tokens(value)].filter((word) => !stopwords.has(word) && !loreStopwords.has(word));
+
+function rankLore(entries: LoreEntry[], latest: string, previous: string, scene: string) {
+  const cues = [
+    { text: latest, exact: 80, title: 12, body: 4 },
+    { text: previous, exact: 28, title: 5, body: 2 },
+    { text: scene, exact: 22, title: 4, body: 1 },
+  ].map(({ text, ...weights }) => ({
+    ...weights,
+    phrase: ` ${lorePhrase(text)} `,
+    words: loreWords(text),
+  }));
+  return entries
+    .filter((entry) => !entry.alwaysInclude)
+    .map((entry) => {
+      const title = lorePhrase(entry.title);
+      const titleWords = new Set(loreWords(title));
+      const bodyWords = new Set(loreWords(entry.text));
+      let score = 0;
+      for (const cue of cues) {
+        if (titleWords.size && cue.phrase.includes(` ${title} `)) score += cue.exact;
+        score += Math.min(3, cue.words.filter((word) => titleWords.has(word)).length) * cue.title;
+        score += Math.min(4, cue.words.filter((word) => bodyWords.has(word)).length) * cue.body;
+      }
+      return { entry, score };
+    })
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map(({ entry }) => entry);
+}
 const project = <T extends { sources: string[] }>(entry: T) => ({
   ...structuredClone(entry),
   sources: [...new Set(entry.sources)].slice(-16),
@@ -31,8 +75,11 @@ export function selectContext(
   replySourceId?: string,
 ): SelectedContext {
   const clock = timelineContext(story);
+  const savedLore = story.lore ?? [];
+  const lore = savedLore.filter((entry) => entry.alwaysInclude).map(projectLore);
   const context: SelectedContext = {
     ...base,
+    lore,
     sourceIds: [],
     timeline: {
       current: clock.current,
@@ -121,13 +168,62 @@ export function selectContext(
   let remainingCharacters = CONTEXT_CHARACTERS - initial.length - 12000;
   let remainingBytes = CONTEXT_BYTES - Buffer.byteLength(initial) - 24000;
 
-  const query = tokens(context.messages.at(-1)?.text ?? '');
+  const latest = replySourceId ? context.messages.at(-1) : undefined;
+  const previousLoreMessage = context.messages.at(replySourceId ? -2 : -1);
+  const rankedLore = rankLore(
+    savedLore,
+    latest?.text ?? '',
+    previousLoreMessage?.text.slice(-500) ?? '',
+    context.scene?.text ?? '',
+  );
+  const initialLore = JSON.stringify(lore);
+  let loreCharacters = LORE_LIMITS.contextCharacters - initialLore.length;
+  let loreBytes = LORE_LIMITS.contextBytes - Buffer.byteLength(initialLore);
+  for (const entry of rankedLore) {
+    const projected = projectLore(entry);
+    const addition = (lore.length ? ',' : '') + JSON.stringify(projected);
+    const characters = addition.length;
+    const bytes = Buffer.byteLength(addition);
+    if (
+      characters > Math.min(loreCharacters, remainingCharacters) ||
+      bytes > Math.min(loreBytes, remainingBytes)
+    )
+      continue;
+    lore.push(projected);
+    loreCharacters -= characters;
+    loreBytes -= bytes;
+    remainingCharacters -= characters;
+    remainingBytes -= bytes;
+  }
+
+  const query = tokens(latest?.text ?? '');
   for (const word of stopwords) query.delete(word);
+  // Only short, explicitly referential questions borrow the immediately
+  // preceding topic. Other turns keep the latest cue and scene ranking.
+  const followsTopic =
+    latest?.role === 'user' &&
+    /^(?:which (?:ones?|of those)\b|(?:welche|welches|welchen) (?:mag|möchte|davon)\b)/i.test(
+      latest.text.trimStart(),
+    ) &&
+    latest.text.length <= 120;
+  const previous = followsTopic ? context.messages.at(-2) : undefined;
+  const previousText =
+    previous?.kind === 'intro' || previous?.kind === 'opening'
+      ? ''
+      : (previous?.text.slice(-320) ?? '');
+  const previousTopic = new Set([...tokens(previousText)].slice(-12));
+  for (const word of stopwords) previousTopic.delete(word);
+  const preferenceCue = flowerPreferenceCue(context, latest?.text ?? '', previousText);
   const sceneTokens = tokens(context.scene?.text ?? '');
   const score = (entry: StoredEntry) => {
+    const preference = preferenceCue(entry);
+    if (preference < 0) return 0;
     const words = tokens(`${entry.key} ${entry.text}`);
-    let value = 0;
+    let value = preference;
     for (const word of query) if (words.has(word)) value += 8;
+    let followUpMatches = 0;
+    for (const word of previousTopic) if (!query.has(word) && words.has(word)) followUpMatches++;
+    value += Math.min(followUpMatches, 3);
     for (const word of sceneTokens) if (!stopwords.has(word) && words.has(word)) value += 1;
     return value;
   };

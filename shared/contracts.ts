@@ -83,6 +83,7 @@ export interface LoreEntry {
   id: string;
   title: string;
   text: string;
+  alwaysInclude?: boolean;
 }
 export interface Story {
   id: string;

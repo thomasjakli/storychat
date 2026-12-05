@@ -4,11 +4,7 @@ import { isGenerating } from '../../shared/contracts.ts';
 import { ApiError, errorMessage } from '../../shared/errors.ts';
 import { useApplication } from './useApplication.ts';
 import { createStoryUpdates } from '../services/storyUpdates.ts';
-export function requestId(): string {
-  return [...crypto.getRandomValues(new Uint8Array(16))]
-    .map((n) => n.toString(16).padStart(2, '0'))
-    .join('');
-}
+import { requestId } from '../services/requestId.ts';
 
 export function useStory(id: string) {
   const app = useApplication();

@@ -89,16 +89,30 @@ test('lore drafts survive close/reopen and saved edits can be removed', async ({
   await page.getByText('Add Lore', { exact: true }).click();
   await page.locator('#lore-title').fill('Synthetic guild');
   await page.locator('#lore-text').fill('Untrusted <script> cannot execute. Unicode 🌿');
+  await page.getByRole('checkbox', { name: 'Always include' }).check();
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await page.locator('#story-tools summary').click();
   await page.getByText('Add Lore', { exact: true }).click();
   await expect(page.locator('#lore-list')).toContainText('Synthetic guild');
   await page.locator('#lore-list').getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Always include' })).toBeChecked();
   await expect(page.locator('#lore-text')).toHaveValue(
     'Untrusted <script> cannot execute. Unicode 🌿',
   );
-  await page.getByRole('button', { name: 'Save lore', exact: true }).click();
+  const title = page.locator('#lore-title');
+  const alert = page.locator('#lore-form').getByRole('alert');
+  const saveLore = page.getByRole('button', { name: 'Save lore', exact: true });
+  await title.fill(' ');
+  await saveLore.click();
+  await expect(alert).toHaveText('Enter a title for this lore entry.');
+  await expect(saveLore).toBeFocused();
+  await expect(page.locator('#lore-text')).toHaveValue(
+    'Untrusted <script> cannot execute. Unicode 🌿',
+  );
+  await title.fill('Synthetic guild');
+  await saveLore.click();
   await expect(page.locator('#lore-list')).toContainText('Saved');
+  await expect(alert).toHaveCount(0);
   page.once('dialog', (dialog) => dialog.accept());
   await page.locator('#lore-list').getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.locator('#lore-list')).not.toContainText('Synthetic guild');
@@ -568,6 +582,17 @@ for (const locale of ['en', 'de'])
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.locator('#lore-title').fill('Synthetic legacy background');
       await page.locator('#lore-text').fill('Original synthetic lore after a legacy import. 🌿');
+      const checkbox = page.getByRole('checkbox', {
+        name: locale === 'de' ? 'Immer einbeziehen' : 'Always include',
+        exact: true,
+      });
+      await checkbox.check();
+      await page.locator('#lore-text').focus();
+      await page.keyboard.press('Tab');
+      await expect(checkbox).toBeFocused();
+      await page
+        .getByRole('dialog')
+        .screenshot({ path: info.outputPath('lore-option-focused.png') });
       await page
         .getByRole('button', {
           name: locale === 'de' ? 'Lore speichern' : 'Save lore',
@@ -575,6 +600,9 @@ for (const locale of ['en', 'de'])
         })
         .click();
       await expect(page.locator('#lore-list')).toContainText('Synthetic legacy background');
+      await expect(page.locator('#lore-list')).toContainText(
+        locale === 'de' ? 'Immer einbezogen' : 'Always included',
+      );
       await page.screenshot({ path: info.outputPath('legacy-lore-saved.png') });
       await page.getByRole('dialog').locator('.dialog-heading button').click();
       await page.reload();

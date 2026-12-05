@@ -1,5 +1,13 @@
-import { failureCode } from '../../shared/errors.ts';
+import { failureCode, loreErrors } from '../../shared/errors.ts';
+
+function isLoreError(code: string | undefined): code is keyof typeof loreErrors {
+  return code !== undefined && Object.hasOwn(loreErrors, code);
+}
 const safeProviderErrors: Record<string, string> = {
+  discovery_busy: 'Another request is running. Wait for it to finish and try again.',
+  discovery_kept_full: 'Your kept collection is full. Remove one before keeping another.',
+  discovery_limit: 'Discovery reached its request history limit.',
+  discovery_timeout: 'Story discovery took too long. Your previous stories are still here.',
   capacity:
     'Media storage is full. Remove unused images or increase the configured storage capacity.',
   sign_in_required:
@@ -14,7 +22,7 @@ const safeProviderErrors: Record<string, string> = {
   invalid_output:
     'The response failed state validation. No model state was applied. Retry explicitly when ready.',
   context_limit:
-    'Protected story information exceeds the reply context budget. Review overly long character/persona definitions, pinned or corrected facts, and memory-removal rules before retrying. Stored history has not been removed.',
+    'Protected story information exceeds the reply context budget. Review Always include lore, long character/persona definitions, pinned or corrected facts, and memory-removal rules before retrying. Stored history has not been removed.',
   story_limit:
     'This story reached the supported transcript or request-history capacity. Preserve a stopped-instance database/media snapshot before continuing in a new story; see deploy/README.md#backup-and-restore. Existing history is preserved.',
   transfer_limit:
@@ -28,6 +36,7 @@ const safeProviderErrors: Record<string, string> = {
 };
 export function publicFailure(error: unknown) {
   const code = failureCode(error) ?? 'startup_failed';
+  if (isLoreError(code)) return { code, message: loreErrors[code] };
   if (safeProviderErrors[code]) return { code, message: safeProviderErrors[code] };
   if (['invalid', 'not_found', 'conflict'].includes(code))
     return {
@@ -49,9 +58,19 @@ export function publicFailure(error: unknown) {
 export function failureStatus(error: unknown): number {
   const code = failureCode(error);
   if (code === 'not_found') return 404;
-  if (['conflict', 'story_limit', 'capacity'].includes(code ?? '')) return 409;
+  if (
+    [
+      'conflict',
+      'story_limit',
+      'capacity',
+      'discovery_busy',
+      'discovery_kept_full',
+      'discovery_limit',
+    ].includes(code ?? '')
+  )
+    return 409;
   if (code === 'transfer_limit') return 413;
   if (code === 'context_limit') return 422;
-  if (code === 'invalid') return 400;
+  if (code === 'invalid' || isLoreError(code)) return 400;
   return 500;
 }

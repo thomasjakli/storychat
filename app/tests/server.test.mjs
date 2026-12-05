@@ -206,16 +206,26 @@ test('startup port conflict releases database lock instead of stranding the runt
 test('lore HTTP requires owner authentication and persists without inference', async (t) => {
   const f = await fixture(t);
   const path = `/api/stories/${f.story.id}/lore/guild`,
-    entry = { revision: 0, title: 'Guild', text: '界'.repeat(12000) };
+    entry = { revision: 0, title: 'Guild', text: '界'.repeat(12000), alwaysInclude: true };
   assert.equal((await f.request(path, 'PUT', entry)).status, 401);
   await f.login();
   assert.equal(
     (await f.request(path, 'PUT', entry, { Origin: 'https://attacker.invalid' })).status,
     403,
   );
+  const rejected = await f.request(path, 'PUT', { ...entry, title: ' ' });
+  assert.equal(rejected.status, 400);
+  assert.deepEqual(rejected.data.error, {
+    code: 'lore_title_required',
+    message: 'Enter a title for this lore entry.',
+  });
   const saved = await f.request(path, 'PUT', entry);
   assert.equal(saved.status, 200);
   assert.equal(saved.data.lore.length, 1);
+  assert.equal(saved.data.lore[0].alwaysInclude, true);
+  const overflow = await f.request(path + '-extra', 'PUT', { ...entry, revision: 1 });
+  assert.equal(overflow.status, 400);
+  assert.equal(overflow.data.error.code, 'lore_always_include_limit');
   assert.equal(f.calls(), 0);
   assert.equal((await f.request(path, 'PUT', { ...entry, text: 'Changed' })).status, 409);
   assert.equal((await f.request(path, 'DELETE', { revision: 1 })).data.lore.length, 0);

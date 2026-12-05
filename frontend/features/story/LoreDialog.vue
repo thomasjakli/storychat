@@ -1,9 +1,10 @@
 <script setup lang="ts">
 const confirm = (message: string) => window.confirm(message);
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import type { LoreEntry, Story } from '../../../shared/contracts.ts';
 import { errorMessage } from '../../../shared/errors.ts';
-import { requestId } from '../../composables/useStory.ts';
+import { LORE_LIMITS } from '../../../shared/lore.ts';
+import { requestId } from '../../services/requestId.ts';
 import ModalDialog from '../../components/ModalDialog.vue';
 import { t } from '../../composables/useLocale.ts';
 export interface LoreDraft extends LoreEntry {
@@ -15,12 +16,14 @@ const props = defineProps<{
     save: (id: string, data: unknown, remove: boolean) => Promise<Story>;
   }>(),
   emit = defineEmits<{ close: [] }>();
-const editor = ref<LoreDraft>({
-    id: requestId(),
-    title: '',
-    text: '',
-    revision: props.story.revision,
-  }),
+const newDraft = (revision: number): LoreDraft => ({
+  id: requestId(),
+  title: '',
+  text: '',
+  alwaysInclude: false,
+  revision,
+});
+const editor = ref(newDraft(props.story.revision)),
   busy = ref(false),
   error = ref('');
 const entries = computed(() => {
@@ -31,8 +34,12 @@ const entries = computed(() => {
 function remember() {
   const e = editor.value,
     saved = props.story.lore.find((s) => s.id === e.id);
-  if (saved ? saved.title === e.title && saved.text === e.text : !e.title && !e.text)
-    props.drafts.delete(e.id);
+  const unchanged = saved
+    ? saved.title === e.title &&
+      saved.text === e.text &&
+      Boolean(saved.alwaysInclude) === Boolean(e.alwaysInclude)
+    : !e.title && !e.text && !e.alwaysInclude;
+  if (unchanged) props.drafts.delete(e.id);
   else props.drafts.set(e.id, { ...e });
 }
 watch(editor, remember, { deep: true, flush: 'sync' });
@@ -40,16 +47,18 @@ function select(entry?: LoreEntry) {
   remember();
   editor.value = entry
     ? { ...entry, revision: props.story.revision, ...props.drafts.get(entry.id) }
-    : { id: requestId(), title: '', text: '', revision: props.story.revision };
+    : newDraft(props.story.revision);
   error.value = '';
 }
 async function submit(remove = false, id = editor.value.id) {
+  error.value = '';
   remember();
   if (remove && !props.story.lore.some((e) => e.id === id)) {
     props.drafts.delete(id);
     select();
     return;
   }
+  const focused = document.activeElement;
   busy.value = true;
   try {
     const e = props.drafts.get(id) ?? editor.value;
@@ -57,16 +66,25 @@ async function submit(remove = false, id = editor.value.id) {
       id,
       remove
         ? { revision: e.revision }
-        : { revision: e.revision, title: e.title.trim(), text: e.text.trim() },
+        : {
+            revision: e.revision,
+            title: e.title.trim(),
+            text: e.text.trim(),
+            alwaysInclude: Boolean(e.alwaysInclude),
+          },
       remove,
     );
     props.drafts.delete(id);
     for (const draft of props.drafts.values()) draft.revision = updated.revision;
-    editor.value = { id: requestId(), title: '', text: '', revision: updated.revision };
+    editor.value = newDraft(updated.revision);
   } catch (e) {
     error.value = errorMessage(e);
   } finally {
     busy.value = false;
+    if (error.value && focused instanceof HTMLElement) {
+      await nextTick();
+      if (document.activeElement === document.body) focused.focus();
+    }
   }
 }
 </script>
@@ -83,7 +101,10 @@ async function submit(remove = false, id = editor.value.id) {
       <div v-for="entry in entries" :key="entry.id" class="lore-row">
         <div class="lore-identity">
           <strong data-content>{{ entry.title || t('Untitled lore') }}</strong>
-          <span class="lore-status">{{ t(drafts.has(entry.id) ? 'Draft' : 'Saved') }}</span>
+          <span class="lore-status">
+            {{ t(drafts.has(entry.id) ? 'Draft' : 'Saved') }}
+            <template v-if="entry.alwaysInclude">· {{ t('Always included') }}</template>
+          </span>
         </div>
         <button class="quiet" :disabled="busy" @click="select(entry)">
           {{ t('Edit') }}
@@ -100,7 +121,13 @@ async function submit(remove = false, id = editor.value.id) {
     <form id="lore-form" @submit.prevent="submit()">
       <label>
         {{ t('Title') }}
-        <input id="lore-title" v-model="editor.title" required maxlength="100" :disabled="busy" />
+        <input
+          id="lore-title"
+          v-model="editor.title"
+          required
+          :maxlength="LORE_LIMITS.titleCharacters"
+          :disabled="busy"
+        />
       </label>
       <label>
         {{ t('Background') }}
@@ -108,12 +135,16 @@ async function submit(remove = false, id = editor.value.id) {
           id="lore-text"
           v-model="editor.text"
           required
-          maxlength="12000"
+          :maxlength="LORE_LIMITS.backgroundCharacters"
           rows="10"
           :disabled="busy"
         ></textarea>
       </label>
-      <p class="hint">{{ editor.text.length }} / 12000</p>
+      <p class="hint">{{ editor.text.length }} / {{ LORE_LIMITS.backgroundCharacters }}</p>
+      <label class="check-label lore-always-include">
+        <input v-model="editor.alwaysInclude" type="checkbox" :disabled="busy" />
+        {{ t('Always include') }}
+      </label>
       <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
       <div class="lore-actions">
         <button class="primary" :disabled="busy">{{ t('Save lore') }}</button>

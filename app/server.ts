@@ -10,6 +10,7 @@ import { body, send, fail } from './http/request.ts';
 import { serveStatic } from './http/static.ts';
 import { createGenerationQueue } from './generation.ts';
 import { failureCode } from '../shared/errors.ts';
+import { MAX_DISCOVERY_IDEA_LENGTH } from '../shared/discovery.ts';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
@@ -41,7 +42,7 @@ export function createApplication({
   password,
   origin,
   secureCookies = false,
-  shutdownTimeoutMs = 130000,
+  shutdownTimeoutMs = 195_000,
   media,
   clientDirectory = resolve(root, 'dist/client'),
 }: ApplicationOptions) {
@@ -266,6 +267,58 @@ export function createApplication({
           const asset = await media.get(assetMatch[1], { thumbnail: !!assetMatch[2] });
           res.writeHead(200, { 'Content-Type': asset.mime });
           return res.end(asset.bytes);
+        }
+        if (req.method === 'GET' && path === '/api/discovery')
+          return send(res, 200, {
+            ...store.discoveryShelf(url.searchParams.get('language') === 'de' ? 'de' : 'en'),
+            available: !!provider.generateDiscovery && !provider.unavailable,
+          });
+        const discoveryBatch = /^\/api\/discovery\/batches\/([a-f0-9-]+)$/.exec(path);
+        if (discoveryBatch) {
+          const requestId = discoveryBatch[1];
+          const existing = store.discoveryRequest(requestId);
+          if (req.method === 'GET') return send(res, 200, { request: existing ?? null });
+          if (req.method === 'POST') {
+            if (existing) return send(res, 200, { request: existing });
+            const data = await body(req);
+            const fromIdea = Object.hasOwn(data, 'idea');
+            if (
+              Object.keys(data).length !== (fromIdea ? 2 : 1) ||
+              (data.language !== 'en' && data.language !== 'de')
+            )
+              throw fail('invalid', 'Choose a supported discovery language.');
+            const idea = typeof data.idea === 'string' ? data.idea.trim() : '';
+            if (fromIdea && (!idea || idea.length > MAX_DISCOVERY_IDEA_LENGTH))
+              throw fail('invalid', 'Enter a short story idea.');
+            if (provider.unavailable) throw provider.unavailable;
+            if (!provider.generateDiscovery)
+              throw fail('provider_unavailable', 'Discovery unavailable.');
+            if (queue.active) throw fail('discovery_busy', 'Another request is running.');
+            const language = data.language;
+            const { request, premises } = store.beginDiscovery(requestId, language);
+            queue.start(
+              () =>
+                provider.generateDiscovery!(fromIdea ? { language, idea } : { language, premises }),
+              (output) => store.finishDiscovery(requestId, output, fromIdea ? 1 : 3),
+              (code) => store.failDiscovery(requestId, code),
+            );
+            return send(res, 202, { request });
+          }
+        }
+        const discovery = /^\/api\/discovery\/([a-z0-9-]+)(?:\/(start|disposition))?$/.exec(path);
+        if (discovery) {
+          const [, packageId, action] = discovery;
+          if (action === 'start' && req.method === 'POST')
+            return send(res, 201, store.startDiscoveryStory(packageId, await body(req)));
+          if (action === 'disposition' && req.method === 'PUT') {
+            const data = await body(req);
+            store.setDiscoveryDisposition(packageId, data.action);
+            return send(res, 200, { saved: true });
+          }
+          if (!action && req.method === 'GET')
+            return send(res, 200, store.discoveryPackage(packageId));
+          if (!action && req.method === 'PUT')
+            return send(res, 200, store.editDiscoveryPackage(packageId, await body(req, 65536)));
         }
         if (req.method === 'GET' && path === '/api/library')
           return send(

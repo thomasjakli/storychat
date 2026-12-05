@@ -27,11 +27,11 @@ RUN npm ci --omit=dev --ignore-scripts --include=optional
 COPY speech-spike/ ./speech-spike/
 RUN node speech-spike/prepare-assets.mjs /app/speech-assets
 
-COPY app/server.ts app/config.ts app/model-output.ts app/generation.ts app/provider-contract.ts app/server-options.ts app/domain.ts app/story-state.ts app/context.ts app/timeline.ts app/narrative-time.ts app/store.ts app/provider.ts app/transfer.ts app/item-transfer.ts app/backup.ts app/media.ts app/media-transfer.ts ./app/
+COPY app/server.ts app/config.ts app/model-output.ts app/generation.ts app/provider-contract.ts app/server-options.ts app/domain.ts app/story-state.ts app/context.ts app/timeline.ts app/narrative-time.ts app/recall.ts app/discovery.ts app/lore.ts app/store.ts app/provider.ts app/transfer.ts app/item-transfer.ts app/backup.ts app/media.ts app/media-transfer.ts ./app/
 COPY provider/contracts.ts provider/vault-data.ts provider/auth.ts provider/cli.ts provider/connection.ts provider/errors.ts provider/handoff.ts provider/output.ts provider/provider.ts provider/runtime-lock.ts provider/stream.ts provider/vault.ts ./provider/
 COPY public/ ./public/
 COPY app/http/ ./app/http/
-COPY shared/errors.ts ./shared/errors.ts
+COPY shared/discovery.ts shared/errors.ts shared/lore.ts ./shared/
 COPY --from=build /app/dist/client ./dist/client
 COPY deploy/healthcheck.mjs deploy/connect-chatgpt.sh ./deploy/
 

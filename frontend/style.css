@@ -1919,6 +1919,58 @@ button.primary:disabled {
   padding: 0 20px;
   margin: 26px auto;
 }
+.discovery-entry {
+  border-bottom: 1px solid var(--border);
+  padding: 1rem 0;
+  overflow-wrap: anywhere;
+}
+.discovery-entry h2,
+.discovery-entry p {
+  margin: 0 0 0.5rem;
+}
+.discovery-entry button {
+  min-height: 44px;
+}
+.discovery-details dd {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.discovery-details dt {
+  font-weight: 600;
+}
+.discovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.discovery-actions button,
+.discovery-idea .primary {
+  min-height: 44px;
+}
+.discovery-idea form {
+  display: grid;
+  gap: 8px;
+}
+.discovery-idea .primary {
+  justify-self: start;
+  transition: none;
+}
+.discovery-refresh .primary:disabled,
+.discovery-idea .primary:disabled,
+.discovery-preview .primary:disabled {
+  transition: none;
+  opacity: 1;
+  background: var(--panel);
+  color: var(--muted);
+  border-color: var(--border);
+}
+.discovery-preview .entry-actions button {
+  min-height: 44px;
+}
+.discovery-preview h3 {
+  overflow-wrap: anywhere;
+}
 .library > .library-heading {
   flex-direction: row;
   align-items: center;
@@ -2506,10 +2558,13 @@ body:has(.state-panel.open)::after {
     padding: 0 4px env(safe-area-inset-bottom);
     gap: 2px;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     border: 0;
     border-top: 1px solid var(--border);
     background: var(--panel);
+  }
+  :lang(de) .app-nav {
+    grid-template-columns: 1.12fr 1fr 1fr 0.83fr 1.25fr;
   }
   .app-nav button {
     grid-auto-flow: row;
@@ -2522,6 +2577,7 @@ body:has(.state-panel.open)::after {
     width: 100%;
     min-width: 0;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
   .story-view {
     padding: 0 10px;
@@ -2696,6 +2752,21 @@ textarea::placeholder {
 #lore-form {
   padding: 0;
 }
+#lore-form .lore-always-include {
+  min-height: 44px;
+}
+#lore-form .lore-always-include input {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+#lore-form .lore-always-include input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
 #lore-dialog .dialog-heading h2 {
   font-size: 1.4rem;
 }
@@ -2776,6 +2847,9 @@ textarea::placeholder {
 @media (max-width: 580px) {
   .lore-identity {
     grid-column: 1/-1;
+  }
+  #lore-form .lore-actions button {
+    padding-inline: 12px;
   }
   #lore-text {
     min-height: 180px;

@@ -37,6 +37,24 @@ import {
 } from './story-state.ts';
 import { selectContext } from './context.ts';
 import { buildTimeline, TIMELINE_VERSION } from './timeline.ts';
+import {
+  canonicalStarterId,
+  discoveryRequestId,
+  distinctText,
+  germanStarters,
+  MAX_DISCOVERY_REQUESTS,
+  MAX_KEPT_PACKAGES,
+  readDiscoveryBatch,
+  readDiscoveryBackup,
+  readDiscoveryFields,
+  starters,
+  summarizePackage,
+} from './discovery.ts';
+import type { DiscoveryActivity } from './discovery.ts';
+import type { DiscoveryPackage, DiscoveryRequest } from '../shared/discovery.ts';
+import type { Locale } from '../shared/locale.ts';
+import { LORE_LIMITS } from '../shared/lore.ts';
+import { alwaysIncludeLoreFits } from './lore.ts';
 
 const controlsDefault: WritingControls = { tone: 'Natural', detail: 'balanced', length: 'medium' };
 const id = () => randomUUID();
@@ -53,6 +71,13 @@ function check(condition: unknown, message = 'Invalid story data.'): asserts con
 function text(value: unknown, max = 2000): string {
   check(typeof value === 'string' && value.trim().length > 0 && value.length <= max);
   return value.trim();
+}
+function loreText(value: unknown, field: 'title' | 'background', max: number): string {
+  check(typeof value === 'string');
+  const trimmed = value.trim();
+  if (!trimmed) throw error(`lore_${field}_required`, `Lore ${field} is required.`);
+  if (value.length > max) throw error(`lore_${field}_too_long`, `Lore ${field} is too long.`);
+  return trimmed;
 }
 function object(value: unknown, keys: readonly string[], required: readonly string[] = keys) {
   check(value && typeof value === 'object' && !Array.isArray(value));
@@ -159,7 +184,15 @@ export class Store {
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS character_preferences(id TEXT PRIMARY KEY, data TEXT NOT NULL); PRAGMA user_version=2;',
     );
+    this.db.exec('CREATE TABLE IF NOT EXISTS discovery(id TEXT PRIMARY KEY, data TEXT NOT NULL)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS discovery_activity(data TEXT NOT NULL)');
     this.transaction(() => {
+      const discovery = this.discoveryActivity();
+      const pending = discovery.requests.at(-1);
+      if (pending?.status === 'pending') {
+        pending.status = 'interrupted';
+        this.saveDiscoveryActivity(discovery);
+      }
       for (const row of this.db.prepare('SELECT data FROM stories').all()) {
         const story = normalizeStory(JSON.parse(row.data as string) as PersistedStory);
         let changed = false;
@@ -519,8 +552,222 @@ export class Store {
   createStory(candidate: unknown) {
     const data = candidate as { characterId: string; personaId: string; title: string };
     object(data, ['characterId', 'personaId', 'title']);
-    const character = this.definition(data.characterId, 'character');
-    const persona = this.definition(data.personaId, 'persona');
+    return this.createStoryWithSnapshots(
+      data.title,
+      this.definition(data.characterId, 'character'),
+      this.definition(data.personaId, 'persona'),
+    );
+  }
+  discoveryPackage(packageId: string): DiscoveryPackage {
+    const saved = this.db.prepare('SELECT data FROM discovery WHERE id=?').get(packageId);
+    if (saved) return JSON.parse(saved.data as string);
+    const starter = [...starters, ...germanStarters].find((item) => item.id === packageId);
+    if (!starter) throw error('not_found', 'Story starter was not found.');
+    return starter;
+  }
+  private discoveryActivity(): DiscoveryActivity {
+    const row = this.db.prepare('SELECT data FROM discovery_activity').get();
+    return row
+      ? JSON.parse(row.data as string)
+      : { active: [], kept: [], dismissed: [], recentPremises: [], requests: [] };
+  }
+  private saveDiscoveryActivity(activity: DiscoveryActivity) {
+    this.db
+      .prepare('INSERT OR REPLACE INTO discovery_activity(rowid,data) VALUES(1,?)')
+      .run(JSON.stringify(activity));
+  }
+  discoveryShelf(language: Locale = 'en') {
+    const { active, ideaId, kept, dismissed, requests } = this.discoveryActivity();
+    const visible = new Set([
+      ...(ideaId ? [ideaId] : []),
+      ...kept,
+      ...active,
+      ...starters.map(({ id }) => id),
+    ]);
+    const editions = new Map(
+      (language === 'de' ? germanStarters : starters).map((item) => [
+        canonicalStarterId(item.id),
+        item.id,
+      ]),
+    );
+    for (const packageId of dismissed) visible.delete(packageId);
+    return {
+      items: [...visible].map((packageId) => ({
+        ...summarizePackage(this.discoveryPackage(editions.get(packageId) ?? packageId)),
+        kept: kept.includes(packageId),
+      })),
+      request: requests.at(-1) ?? null,
+    };
+  }
+  discoveryRequest(requestId: string) {
+    check(discoveryRequestId.test(requestId));
+    return this.discoveryActivity().requests.find((request) => request.id === requestId);
+  }
+  beginDiscovery(requestId: string, language: Locale = 'en') {
+    const activity = this.discoveryActivity();
+    check(
+      discoveryRequestId.test(requestId) &&
+        !activity.requests.some((request) => request.id === requestId),
+    );
+    if (activity.requests.length >= MAX_DISCOVERY_REQUESTS)
+      throw error('discovery_limit', 'Discovery request capacity reached.');
+    check(activity.requests.at(-1)?.status !== 'pending');
+    const request: DiscoveryRequest = { id: requestId, status: 'pending' };
+    const visible = this.discoveryShelf(language).items;
+    const premises = [
+      ...new Set([...visible.map((item) => item.premise), ...activity.recentPremises]),
+    ].slice(0, 12);
+    activity.requests.push(request);
+    this.saveDiscoveryActivity(activity);
+    return { request, premises };
+  }
+  finishDiscovery(requestId: string, candidate: unknown, count: 1 | 3 = 3) {
+    const fields = readDiscoveryBatch(candidate, count);
+    this.transaction(() => {
+      const activity = this.discoveryActivity();
+      const request = activity.requests.at(-1);
+      if (request?.id !== requestId || request.status !== 'pending') return;
+      if (count === 3) {
+        const currentPremises = new Set(
+          [
+            ...activity.recentPremises,
+            ...this.discoveryShelf().items.map((item) => item.premise),
+            ...this.discoveryShelf('de').items.map((item) => item.premise),
+          ].map(distinctText),
+        );
+        if (fields.some((item) => currentPremises.has(distinctText(item.premise))))
+          throw error('invalid_output', 'A proposed story repeats a recent premise.');
+      }
+      const previous = count === 3 ? activity.active : activity.ideaId ? [activity.ideaId] : [];
+      for (const packageId of previous)
+        if (!activity.kept.includes(packageId))
+          this.db.prepare('DELETE FROM discovery WHERE id=?').run(packageId);
+      const packages = fields.map((item): DiscoveryPackage => ({ ...item, id: id(), version: 1 }));
+      for (const item of packages) this.saveDiscoveryPackage(item);
+      if (count === 1) activity.ideaId = packages[0].id;
+      else activity.active = packages.map((item) => item.id);
+      activity.recentPremises = [
+        ...packages.map((item) => item.premise),
+        ...activity.recentPremises,
+      ].slice(0, 12);
+      request.status = 'complete';
+      this.saveDiscoveryActivity(activity);
+    });
+  }
+  failDiscovery(requestId: string, code: string) {
+    const activity = this.discoveryActivity();
+    const request = activity.requests.at(-1);
+    if (request?.id !== requestId || request.status !== 'pending') return;
+    request.status = 'failed';
+    request.error = code;
+    this.saveDiscoveryActivity(activity);
+  }
+  setDiscoveryDisposition(editionId: string, action: unknown) {
+    check(action === 'keep' || action === 'unkeep' || action === 'dismiss');
+    const packageId = canonicalStarterId(editionId);
+    return this.transaction(() => {
+      const activity = this.discoveryActivity();
+      if (action === 'dismiss' && activity.dismissed.includes(packageId)) return;
+      const item = this.discoveryPackage(editionId);
+      if (action === 'keep') {
+        if (activity.kept.includes(packageId)) return;
+        if (activity.kept.length >= MAX_KEPT_PACKAGES)
+          throw error('discovery_kept_full', 'Your kept collection is full.');
+        activity.kept.push(packageId);
+        activity.dismissed = activity.dismissed.filter((id) => id !== packageId);
+      } else {
+        activity.kept = activity.kept.filter((id) => id !== packageId);
+        if (action === 'dismiss') {
+          const dismissed = [packageId, ...activity.dismissed];
+          const starterIds = new Set(starters.map((item) => item.id));
+          activity.dismissed = [
+            ...dismissed.filter((id) => starterIds.has(id)),
+            ...dismissed.filter((id) => !starterIds.has(id)).slice(0, 24),
+          ];
+          activity.active = activity.active.filter((id) => id !== packageId);
+          if (activity.ideaId === packageId) delete activity.ideaId;
+          activity.recentPremises = [item.premise, ...activity.recentPremises].slice(0, 12);
+        }
+        if (
+          activity.ideaId !== packageId &&
+          !activity.active.includes(packageId) &&
+          !starters.some((item) => item.id === packageId)
+        )
+          this.db.prepare('DELETE FROM discovery WHERE id=?').run(packageId);
+      }
+      this.saveDiscoveryActivity(activity);
+    });
+  }
+  private saveDiscoveryPackage(item: DiscoveryPackage) {
+    this.db
+      .prepare('INSERT OR REPLACE INTO discovery(id,data) VALUES(?,?)')
+      .run(item.id, JSON.stringify(item));
+  }
+  exportDiscovery() {
+    return readDiscoveryBackup({
+      version: 1,
+      packages: this.db
+        .prepare('SELECT data FROM discovery ORDER BY id')
+        .all()
+        .map((row) => JSON.parse(row.data as string)),
+      activity: this.discoveryActivity(),
+    });
+  }
+  restoreDiscovery(candidate: unknown) {
+    const data = readDiscoveryBackup(candidate);
+    this.transaction(() => {
+      check(
+        !this.db.prepare('SELECT 1 FROM discovery LIMIT 1').get() &&
+          !this.db.prepare('SELECT 1 FROM discovery_activity LIMIT 1').get(),
+      );
+      for (const item of data.packages) this.saveDiscoveryPackage(item);
+      this.saveDiscoveryActivity(data.activity);
+    });
+  }
+  editDiscoveryPackage(packageId: string, candidate: unknown) {
+    const previous = this.discoveryPackage(packageId);
+    const item = { ...previous, ...readDiscoveryFields(candidate) };
+    this.saveDiscoveryPackage(item);
+    return item;
+  }
+  startDiscoveryStory(packageId: string, candidate: unknown) {
+    object(candidate, ['personaId', 'personaName']);
+    const { personaId, personaName } = candidate as Record<string, unknown>;
+    check(typeof personaId === 'string');
+    const item = this.discoveryPackage(packageId);
+    const persona = personaId
+      ? this.definition(personaId, 'persona')
+      : {
+          id: id(),
+          name: text(personaName, 100),
+          definition: item.role,
+          version: 1,
+          createdAt: now(),
+        };
+    const character: Definition = {
+      id: id(),
+      name: item.characterName,
+      definition: item.definition,
+      intro: item.intro,
+      opening: item.opening,
+      category: item.genre,
+      version: 1,
+      createdAt: now(),
+    };
+    const lore = [
+      { id: id(), title: 'Player role (known to the player character)', text: item.role },
+      { id: id(), title: 'Fixed background and who knows it', text: item.background },
+      { id: id(), title: 'Character beliefs and motivations', text: item.beliefs },
+      { id: id(), title: 'Possible directions (contingent on play)', text: item.directions },
+    ].map((entry) => ({ ...entry, alwaysInclude: true }));
+    return this.createStoryWithSnapshots(item.title, character, persona, lore);
+  }
+  private createStoryWithSnapshots(
+    title: unknown,
+    character: Definition,
+    persona: Definition,
+    lore: NonNullable<StoredStory['lore']> = [],
+  ) {
     check(
       !character.draft && character.definition.trim().length > 0,
       'A draft character cannot start a story.',
@@ -529,10 +776,12 @@ export class Store {
       !character.archived && !persona.archived,
       'Archived definitions cannot start a new story.',
     );
+    if (!alwaysIncludeLoreFits(lore))
+      throw error('lore_always_include_limit', 'Always include lore exceeds the request budget.');
     for (const key of ['favorite', 'draft', 'archived'] as const) delete character[key];
     const story: StoredStory = {
       id: id(),
-      title: text(data.title, 120),
+      title: text(title, 120),
       character,
       persona,
       controls: copy(controlsDefault),
@@ -546,7 +795,7 @@ export class Store {
       summary: '',
       generations: [],
       thoughtRequests: [],
-      lore: [],
+      lore,
       suppression: [],
     };
     if (character.intro)
@@ -578,18 +827,36 @@ export class Store {
   }
   // Lore is owner-authored background, never transcript evidence or rollback state.
   setLore(storyId: string, entryId: string, candidate: unknown, remove = false) {
-    const data = candidate as { revision: number; title: string; text: string };
-    object(data, remove ? ['revision'] : ['revision', 'title', 'text']);
+    const data = candidate as {
+      revision: number;
+      title: string;
+      text: string;
+      alwaysInclude?: boolean;
+    };
+    const required = remove ? ['revision'] : ['revision', 'title', 'text'];
+    object(data, remove ? required : [...required, 'alwaysInclude'], required);
+    check(data.alwaysInclude === undefined || typeof data.alwaysInclude === 'boolean');
     check(Number.isSafeInteger(data.revision) && data.revision >= 0);
     check(typeof entryId === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(entryId));
     const entry = remove
       ? null
-      : { id: entryId, title: text(data.title, 100), text: text(data.text, 12000) };
+      : {
+          id: entryId,
+          title: loreText(data.title, 'title', LORE_LIMITS.titleCharacters),
+          text: loreText(data.text, 'background', LORE_LIMITS.backgroundCharacters),
+        };
     return this.change(storyId, (story) => {
       const entries = story.lore ?? [];
       const previous = entries.find((e) => e.id === entryId);
+      const alwaysInclude = data.alwaysInclude ?? previous?.alwaysInclude ?? false;
       // A lost response may be retried without duplicating or overwriting newer work.
-      if (entry && previous && previous.title === entry.title && previous.text === entry.text)
+      if (
+        entry &&
+        previous &&
+        previous.title === entry.title &&
+        previous.text === entry.text &&
+        Boolean(previous.alwaysInclude) === alwaysInclude
+      )
         return;
       if (remove && !previous) return;
       if (
@@ -599,11 +866,15 @@ export class Store {
       )
         throw error('conflict', 'Story changed or a reply is pending. Reload before saving lore.');
       const next = entries.filter((e) => e.id !== entryId);
-      if (entry) next.push(entry);
-      check(
-        next.length <= 24 && next.reduce((n, e) => n + e.title.length + e.text.length, 0) <= 24000,
-        'Lore capacity reached (24 entries, 24,000 characters total).',
-      );
+      if (entry) next.push(alwaysInclude ? { ...entry, alwaysInclude: true } : entry);
+      if (next.length > LORE_LIMITS.entries)
+        throw error('lore_entry_limit', 'Lore entry limit reached.');
+      if (
+        next.reduce((n, e) => n + e.title.length + e.text.length, 0) > LORE_LIMITS.savedCharacters
+      )
+        throw error('lore_text_limit', 'Lore text limit reached.');
+      if (!alwaysIncludeLoreFits(next))
+        throw error('lore_always_include_limit', 'Always include lore exceeds the request budget.');
       story.lore = next;
       story.revision++;
     });
@@ -726,7 +997,6 @@ export class Store {
       recentCharacters += message.text.length;
     }
     const context: BaseContext = {
-      lore: copy(story.lore ?? []),
       character: story.character,
       persona: story.persona,
       controls: story.controls,

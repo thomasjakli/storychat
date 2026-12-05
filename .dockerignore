@@ -8,6 +8,9 @@ app/**
 !app/context.ts
 !app/timeline.ts
 !app/narrative-time.ts
+!app/recall.ts
+!app/discovery.ts
+!app/lore.ts
 !app/provider.ts
 !app/transfer.ts
 !app/item-transfer.ts

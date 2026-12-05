@@ -1,4 +1,6 @@
-import type { Definition } from '../shared/contracts.ts';
+import type { Definition, LoreEntry } from '../shared/contracts.ts';
+import { LORE_LIMITS } from '../shared/lore.ts';
+import { alwaysIncludeLoreFits } from './lore.ts';
 import type { DefinitionKind, PersistedStory, StoryContext, TransferData } from './domain.ts';
 import { normalizeStory } from './story-state.ts';
 import type { Store } from './store.ts';
@@ -29,6 +31,23 @@ function object(value: unknown, keys: readonly string[], required: readonly stri
 const text = (v: unknown, max = 2000) => check(typeof v === 'string' && v.length <= max);
 const identifier = (v: unknown) =>
   check(typeof v === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(v));
+function validateLore(entries: LoreEntry[], maxCharacters: number) {
+  check(Array.isArray(entries) && entries.length <= LORE_LIMITS.entries);
+  const loreIds = new Set<string>();
+  let size = 0;
+  for (const entry of entries) {
+    object(entry, ['id', 'title', 'text', 'alwaysInclude'], ['id', 'title', 'text']);
+    identifier(entry.id);
+    check(!loreIds.has(entry.id));
+    loreIds.add(entry.id);
+    text(entry.title, LORE_LIMITS.titleCharacters);
+    text(entry.text, LORE_LIMITS.backgroundCharacters);
+    check(entry.title.trim().length > 0 && entry.text.trim().length > 0);
+    check(entry.alwaysInclude === undefined || typeof entry.alwaysInclude === 'boolean');
+    size += entry.title.length + entry.text.length;
+  }
+  check(size <= maxCharacters && alwaysIncludeLoreFits(entries));
+}
 function definition(v: Definition, type: DefinitionKind) {
   object(
     v,
@@ -96,22 +115,7 @@ function story(v: PersistedStory) {
       'suppression',
     ],
   );
-  if (v.lore !== undefined) {
-    check(Array.isArray(v.lore) && v.lore.length <= 24);
-    const loreIds = new Set<string>();
-    let size = 0;
-    for (const e of v.lore) {
-      object(e, ['id', 'title', 'text']);
-      identifier(e.id);
-      check(!loreIds.has(e.id));
-      loreIds.add(e.id);
-      text(e.title, 100);
-      text(e.text, 12000);
-      check(e.title.trim().length > 0 && e.text.trim().length > 0);
-      size += e.title.length + e.text.length;
-    }
-    check(size <= 24000);
-  }
+  if (v.lore !== undefined) validateLore(v.lore, LORE_LIMITS.savedCharacters);
   identifier(v.id);
   text(v.title, 120);
   definition(v.character, 'character');
@@ -477,7 +481,15 @@ function validateContext(
     timeline: _timeline,
     ...state
   } = c;
-  story({ ...v, ...state, messages: v.messages, generations: [], thoughtRequests: [] });
+  if (c.lore !== undefined) validateLore(c.lore, LORE_LIMITS.contextCharacters);
+  story({
+    ...v,
+    ...state,
+    lore: undefined,
+    messages: v.messages,
+    generations: [],
+    thoughtRequests: [],
+  });
   // Legacy six-message contexts could exceed the new budget; preserve historical backups.
   check(
     c.messages.reduce((n, m) => n + (typeof m.text === 'string' ? m.text.length : 0), 0) <=

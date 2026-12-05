@@ -261,6 +261,7 @@ onBeforeUnmount(() => epoch.invalidate());
       <div class="section-heading library-heading">
         <h1>{{ t(isCharacter ? 'Characters' : 'Personas') }}</h1>
         <button
+          v-if="!isCharacter || app.library.value.characters.length"
           :id="isCharacter ? 'create-character' : 'create-persona'"
           class="primary"
           @click="editor = null"
@@ -355,7 +356,15 @@ onBeforeUnmount(() => epoch.invalidate());
             {{ record.favorite ? '★' : '☆' }}
           </button>
         </article>
-        <p v-if="!records.length" class="empty-state">
+        <div v-if="isCharacter && !app.library.value.characters.length" class="entry-actions">
+          <button type="button" class="primary" @click="app.navigate('discover')">
+            {{ t('Choose a story') }}
+          </button>
+          <button id="create-character" type="button" class="quiet" @click="editor = null">
+            {{ t('Create your own') }}
+          </button>
+        </div>
+        <p v-else-if="!records.length" class="empty-state">
           {{
             t(
               isCharacter

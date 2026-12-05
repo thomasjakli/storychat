@@ -1,5 +1,5 @@
 export type Route =
-  | { name: 'stories' | 'characters' | 'personas' | 'settings' }
+  | { name: 'stories' | 'discover' | 'characters' | 'personas' | 'settings' }
   | { name: 'story' | 'character' | 'persona'; id: string };
 export function parseRoute(hash: string): Route {
   const value = hash.replace(/^#/, '');
@@ -15,8 +15,8 @@ export function parseRoute(hash: string): Route {
     }
   }
   return {
-    name: ['characters', 'personas', 'settings'].includes(value)
-      ? (value as 'characters' | 'personas' | 'settings')
+    name: ['discover', 'characters', 'personas', 'settings'].includes(value)
+      ? (value as 'discover' | 'characters' | 'personas' | 'settings')
       : 'stories',
   };
 }

@@ -33,7 +33,7 @@ trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 echo 'Stopping Storychat temporarily to release its provider connection.'
 stopped=true
-docker stop --time 150 "$app" >/dev/null
+docker stop "$app" >/dev/null
 args=(connect-ssh); [[ -z $account ]] || args+=("$account")
 docker run --rm -i --name "$helper" --label "storychat.connection.run=$run" --network host --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 128 --tmpfs /tmp:rw,noexec,nosuid,size=64m \
   --mount "type=volume,source=$provider,target=/var/lib/storychat/provider" \

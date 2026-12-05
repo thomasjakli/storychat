@@ -33,7 +33,12 @@ const stories = computed(() =>
     <div id="story-list" class="story-grid">
       <div v-if="!stories.length" class="empty-notebook">
         <h2>{{ t(query ? 'No stories match your search.' : 'No stories yet') }}</h2>
-        <button class="primary" @click="emit('create')">{{ t('New story') }}</button>
+        <div v-if="!query" class="entry-actions">
+          <button class="primary" @click="app.navigate('discover')">
+            {{ t('Choose a story') }}
+          </button>
+          <button class="quiet" @click="emit('create')">{{ t('Create your own') }}</button>
+        </div>
       </div>
       <button
         v-for="(story, index) in stories"

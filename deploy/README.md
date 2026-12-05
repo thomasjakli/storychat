@@ -64,6 +64,41 @@ serve current code, not a historical UI. The retained UX launcher also accepts
 `./deploy/start-ux-preview.ps1 -NodeExecutable <node24-path> -Port 8796` with optional
 `-BindAddress`. Do not assume a process is running or use private stories for screenshots.
 
+## Local Docker Desktop test instance
+
+Start Docker Desktop in Linux container mode. From the repository root in
+PowerShell, create `secrets/local-docker/owner-password.txt` with a unique
+12–256-character app password in a private, ignored directory restricted to your
+Windows user and SYSTEM. Then build and start the separate local stack:
+
+```powershell
+docker --context desktop-linux build --platform linux/amd64 --tag storychat:local-test .
+docker --context desktop-linux compose -f compose.local.yaml up -d storychat
+```
+
+Open `http://127.0.0.1:8810` on the same PC and use the app password. This stack
+uses the `storychat-local-test` Compose project with its own named volumes for
+stories, media, encrypted provider records and the key. It uses ChatGPT mode and
+leaves inference unavailable until you authorize the connection and choose a model.
+
+To connect or reconnect ChatGPT, run `./deploy/connect-local-chatgpt.ps1` in a
+local PowerShell window. Open the link it prints in your browser on this PC,
+finish OpenAI consent, then choose a model from the list in PowerShell. The helper
+temporarily stops the app to release the provider lock, opens a loopback callback
+on port 1456, saves the selection in the local volumes and restarts the app.
+Sign in to the app again after restart. Setup does not send an inference request.
+
+After an explicit discovery request, `docker --context desktop-linux compose -f
+compose.local.yaml logs storychat` shows the adapter time to first text and validated
+completion in milliseconds, plus the streamed JSON character count. First-text time
+includes the catalog check and any refresh. These counters omit story contents,
+credentials, account IDs and request IDs.
+
+For source updates, rebuild the same image and run the same `up` command. Use
+`docker --context desktop-linux compose -f compose.local.yaml stop` to pause it
+while retaining the volumes. Keep loopback bindings and the exact local origin.
+Use the separate HTTPS deployment below for a remote host.
+
 ## Container and Portainer setup
 
 1. Select a verified Linux/amd64 image, `ghcr.io/thomasjakli/storychat:sha-<full-commit>`
@@ -98,7 +133,8 @@ Compose uses these private persistent volumes, initialized as UID/GID 1000, mode
 Keep normal Docker volume copy-up behavior for fresh volumes. Existing permissions
 need explicit administrator preparation; do not run the app as root to bypass them.
 The runtime is read-only/non-root with dropped capabilities, no-new-privileges and
-bounded tmpfs. It never needs a Docker socket. Compose allows 150 seconds for shutdown, exceeding the bounded provider deadline.
+bounded tmpfs. It never needs a Docker socket. Compose allows 210 seconds for shutdown,
+including the application cleanup window after a discovery deadline of three minutes.
 Linux flock inodes remain after exit;
 never delete them to bypass a live lock. Provider administration must not race app refresh.
 
@@ -145,7 +181,8 @@ They require separate recovery; do not resume stale/cloned refresh tokens from b
   suppression and pictures, but omits generation ledgers/private contexts/rollback
   history. After portable restore, create a new turn before attempting regeneration.
 - Offline logical backup retains validated generation history and remaining baselines.
-  Old prompt contexts may already be compacted. Logical data is bounded at 64 MiB;
+  Old prompt contexts may already be compacted. When a backup contains discovery
+  data, use the restore helper from this release or newer. Logical data is bounded at 64 MiB;
   the media-aware envelope is bounded at 384 MiB. The JSON helper has the same logical
   ceiling, so larger data requires a stopped-volume snapshot.
 - Native character/persona item import creates fresh identities/pictures. It is not

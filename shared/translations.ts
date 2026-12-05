@@ -1,5 +1,59 @@
 // Existing English/German interface copy. Authored story content never passes through this dictionary.
 export const german: Record<string, string> = {
+  Discover: 'Entdecken',
+  'Choose a story': 'Geschichte auswählen',
+  'Create your own': 'Eigene Geschichte erstellen',
+  'No story starters available.': 'Keine Geschichten zur Auswahl.',
+  'Character name': 'Figurenname',
+  'Character hook': 'Über die Figur',
+  'Character history and personality': 'Vorgeschichte und Persönlichkeit',
+  Genre: 'Genre',
+  'Content expectations': 'Was dich erwartet',
+  Premise: 'Ausgangslage',
+  'What your character knows': 'Was deine Spielfigur weiß',
+  'Opening situation': 'Eröffnungssituation',
+  'Story introduction': 'Einleitung',
+  'Fixed background and who knows it': 'Hintergrund und wer ihn kennt',
+  'Character beliefs and motivations': 'Überzeugungen und Beweggründe der Figur',
+  'Possible directions': 'Mögliche Entwicklungen',
+  'Preview story': 'Geschichte ansehen',
+  'Reveal spoilers and edit': 'Spoiler anzeigen und bearbeiten',
+  'Story setup and spoilers': 'Ausgangslage und Spoiler',
+  'Save story setup': 'Ausgangslage speichern',
+  'Save your setup changes before starting.': 'Speichere deine Änderungen vor dem Start.',
+  'Start story': 'Geschichte starten',
+  'Try again': 'Erneut versuchen',
+  'Find me three new stories': 'Drei neue Geschichten finden',
+  'Create from an idea': 'Aus einer Idee erstellen',
+  'Your story idea': 'Deine Geschichtenidee',
+  'A reserved lighthouse keeper on an island where the tide never comes in.':
+    'Ein zurückhaltender Leuchtturmwärter auf einer Insel, auf der die Flut ausbleibt.',
+  'A few words about a character, personality, or setting are enough.':
+    'Ein paar Worte über eine Figur, ihre Persönlichkeit oder den Schauplatz genügen.',
+  'Generate one story': 'Eine Geschichte erstellen',
+  'Check discovery request': 'Anfrage prüfen',
+  'Discovery was not accepted. Try again when ready.':
+    'Die Anfrage wurde nicht angenommen. Versuche es erneut.',
+  'Looking for new stories…': 'Neue Geschichten werden gesucht …',
+  'A ChatGPT connection is needed to find new stories.':
+    'Für die Suche nach neuen Geschichten ist eine ChatGPT-Verbindung nötig.',
+  'Reconnect to check the discovery request.':
+    'Stelle die Verbindung wieder her, um die Anfrage zu prüfen.',
+  'Discovery did not finish. You can try again.':
+    'Die Suche wurde nicht abgeschlossen. Du kannst es erneut versuchen.',
+  'Story discovery took too long. Your previous stories are still here.':
+    'Die Suche hat zu lange gedauert. Deine bisherigen Geschichten sind weiterhin da.',
+  'Another request is running. Wait for it to finish and try again.':
+    'Eine andere Anfrage läuft. Warte, bis sie fertig ist, und versuche es erneut.',
+  'Your kept collection is full. Remove one before keeping another.':
+    'Deine Merkliste ist voll. Entferne eine Geschichte, bevor du eine weitere merkst.',
+  'Discovery reached its request history limit.':
+    'Das Limit für gespeicherte Suchanfragen wurde erreicht.',
+  Kept: 'Gemerkt',
+  'Remove from kept': 'Von der Merkliste entfernen',
+  'Keep for later': 'Für später merken',
+  'Dismiss story starter': 'Geschichte ausblenden',
+  'Use a name for this story': 'Name für diese Geschichte',
   'This reply is too long to add narration markers.':
     'Diese Antwort ist zu lang, um Erzähltext-Markierungen hinzuzufügen.',
   Demo: 'Demo',
@@ -290,8 +344,8 @@ export const german: Record<string, string> = {
     'Prüfe die ChatGPT-Verbindung und starte bei Bereitschaft einen neuen Versuch',
   'ChatGPT allowance or account access is currently unavailable':
     'ChatGPT-Kontingent oder Kontozugriff sind derzeit nicht verfügbar',
-  'The context budget was reached; reduce unneeded story state before continuing':
-    'Das Kontextlimit wurde erreicht. Reduziere unnötigen Geschichtenzustand',
+  'The reply has too much required story information. Review Always include lore, pinned memories, and long definitions.':
+    'Die Antwort benötigt zu viele verpflichtende Informationen. Prüfe immer einbezogene Lore, angeheftete Erinnerungen und lange Definitionen.',
   'The server stopped before this reply completed':
     'Der Server wurde vor Abschluss der Antwort beendet',
   'The reply could not be completed': 'Die Antwort konnte nicht abgeschlossen werden',
@@ -455,12 +509,22 @@ export const german: Record<string, string> = {
   'Lore saved.': 'Lore gespeichert.',
   'Story changed or a reply is pending. Reload before saving lore.':
     'Die Geschichte wurde geändert oder eine Antwort steht aus. Öffne die Lore erneut, bevor du speicherst.',
-  'Lore capacity reached (24 entries, 16,000 characters total).':
-    'Lore-Limit erreicht (24 Einträge, insgesamt 16.000 Zeichen).',
   Saved: 'Gespeichert',
   'Untitled lore': 'Lore ohne Titel',
-  'Lore capacity reached (24 entries, 24,000 characters total).':
-    'Lore-Limit erreicht (24 Einträge, insgesamt 24.000 Zeichen).',
+  'Enter a title for this lore entry.': 'Gib einen Titel für diesen Lore-Eintrag ein.',
+  'Enter background text for this lore entry.':
+    'Gib einen Hintergrundtext für diesen Lore-Eintrag ein.',
+  'Use 100 characters or fewer for the title.': 'Kürze den Titel auf höchstens 100 Zeichen.',
+  'Use 12,000 characters or fewer for the background.':
+    'Kürze den Hintergrundtext auf höchstens 12.000 Zeichen.',
+  'Always include': 'Immer einbeziehen',
+  'Always included': 'Immer einbezogen',
+  'This story already has 120 lore entries. Remove one before adding another.':
+    'Diese Geschichte hat bereits 120 Lore-Einträge. Entferne einen, bevor du einen neuen hinzufügst.',
+  'Shorten a lore entry. All saved titles and backgrounds can use up to 120,000 characters.':
+    'Kürze einen Lore-Eintrag. Gespeicherte Titel und Texte dürfen zusammen höchstens 120.000 Zeichen haben.',
+  'Always include is full. Shorten an entry or turn off Always include for one.':
+    'Kürze einen Eintrag oder schalte „Immer einbeziehen“ bei einem Eintrag aus.',
   'Media storage is full. Remove unused images in Settings before uploading again.':
     'Der Bildspeicher ist voll. Entferne ungenutzte Bilder in den Einstellungen, bevor du erneut hochlädst.',
   'Story capacity reached. Back up the stopped instance before starting a new story.':

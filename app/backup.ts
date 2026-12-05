@@ -8,6 +8,7 @@ import { MediaStore, MAX_MEDIA_BACKUP_BYTES } from './media.ts';
 import { exportBundle, stageBundle } from './media-transfer.ts';
 import { acquireRuntimeLock } from '../provider/runtime-lock.ts';
 import { protectDirectory } from '../provider/vault.ts';
+import { readDiscoveryBackup } from './discovery.ts';
 export async function backupDatabase(
   database: string,
   output: string,
@@ -26,10 +27,23 @@ export async function backupDatabase(
   try {
     store = new Store(database);
     const data = exportData(store, { includeHistory: true });
-    const bundle = await exportBundle(data, mediaDirectory ? new MediaStore(mediaDirectory) : null);
+    const notebook = await exportBundle(
+      data,
+      mediaDirectory ? new MediaStore(mediaDirectory) : null,
+    );
+    const discovery = store.exportDiscovery();
+    const bundle =
+      discovery.packages.length ||
+      discovery.activity.requests.length ||
+      discovery.activity.kept.length ||
+      discovery.activity.dismissed.length
+        ? { format: 'storychat-recovery', version: 1, notebook, discovery }
+        : notebook;
+    const serialized = JSON.stringify(bundle);
+    if (Buffer.byteLength(serialized) > MAX_MEDIA_BACKUP_BYTES) throw Error('Backup too large.');
     handle = await open(output, 'wx', 0o600);
     created = true;
-    await handle.writeFile(JSON.stringify(bundle));
+    await handle.writeFile(serialized);
     await handle.sync();
     return { stories: data.stories.length };
   } catch (error) {
@@ -59,6 +73,14 @@ export async function restoreDatabase(
   const bytes = await readFile(input);
   if (bytes.length > MAX_MEDIA_BACKUP_BYTES) throw Error('Backup too large.');
   const data = JSON.parse(bytes.toString('utf8'));
+  const wrapped = data?.format === 'storychat-recovery';
+  if (
+    wrapped &&
+    (data.version !== 1 ||
+      Object.keys(data).sort().join(',') !== 'discovery,format,notebook,version')
+  )
+    throw Error('Invalid recovery envelope.');
+  const discovery = wrapped ? readDiscoveryBackup(data.discovery) : null;
   await protectDirectory(dirname(database));
   const lock = await acquireRuntimeLock(database + '.lock');
   let store: Store | null | undefined,
@@ -69,7 +91,11 @@ export async function restoreDatabase(
     created = true;
     await reservation.close();
     store = new Store(database);
-    staged = await stageBundle(data, mediaDirectory ? new MediaStore(mediaDirectory) : null);
+    staged = await stageBundle(
+      wrapped ? data.notebook : data,
+      mediaDirectory ? new MediaStore(mediaDirectory) : null,
+    );
+    if (discovery) store.restoreDiscovery(discovery);
     return importData(store, staged.data);
   } catch (error) {
     await staged?.rollback();

@@ -1,0 +1,69 @@
+# Loopback-only test stack for Docker Desktop. Production uses compose.yaml.
+name: storychat-local-test
+
+x-runtime: &runtime
+  image: storychat:local-test
+  pull_policy: never
+  platform: linux/amd64
+  init: true
+  user: "1000:1000"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 128
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+
+services:
+  storychat:
+    <<: *runtime
+    restart: unless-stopped
+    stop_grace_period: 210s
+    ports:
+      - "127.0.0.1:8810:8788"
+    environment:
+      STORYCHAT_HOST: 127.0.0.1
+      STORYCHAT_ORIGIN: http://127.0.0.1:8810
+      STORYCHAT_PASSWORD_FILE: /run/secrets/owner-password
+      STORYCHAT_PROVIDER: chatgpt
+      STORYCHAT_DISCOVERY_TIMING: "1"
+      STORYCHAT_FORWARD_PORT: "8788"
+      STORYCHAT_LOOPBACK_PORT: "8787"
+    command: [node, --import, /local/forward-loopback.mjs, app/server.ts]
+    volumes:
+      - ./deploy/forward-loopback.mjs:/local/forward-loopback.mjs:ro
+      - story-data:/var/lib/storychat/stories
+      - media-data:/var/lib/storychat/media
+      - provider-data:/var/lib/storychat/provider
+      - provider-key:/var/lib/storychat/keys
+    secrets:
+      - owner-password
+
+  connect:
+    <<: *runtime
+    profiles: [setup]
+    healthcheck:
+      disable: true
+    logging:
+      driver: none
+    ports:
+      - "127.0.0.1:1456:1457"
+    environment:
+      STORYCHAT_CALLBACK_PORT: "1456"
+      STORYCHAT_FORWARD_PORT: "1457"
+      STORYCHAT_LOOPBACK_PORT: "1456"
+    command: [node, --import, /local/forward-loopback.mjs, provider/cli.ts, connect-ssh]
+    volumes:
+      - ./deploy/forward-loopback.mjs:/local/forward-loopback.mjs:ro
+      - provider-data:/var/lib/storychat/provider
+      - provider-key:/var/lib/storychat/keys
+
+secrets:
+  owner-password:
+    file: ./secrets/local-docker/owner-password.txt
+
+volumes:
+  story-data:
+  media-data:
+  provider-data:
+  provider-key:
