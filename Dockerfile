@@ -31,7 +31,7 @@ COPY app/server.ts app/config.ts app/model-output.ts app/generation.ts app/provi
 COPY provider/contracts.ts provider/vault-data.ts provider/auth.ts provider/cli.ts provider/connection.ts provider/errors.ts provider/handoff.ts provider/output.ts provider/provider.ts provider/runtime-lock.ts provider/stream.ts provider/vault.ts ./provider/
 COPY public/ ./public/
 COPY app/http/ ./app/http/
-COPY shared/discovery.ts shared/errors.ts shared/lore.ts ./shared/
+COPY shared/definitions.ts shared/discovery.ts shared/errors.ts shared/lore.ts ./shared/
 COPY --from=build /app/dist/client ./dist/client
 COPY deploy/healthcheck.mjs deploy/connect-chatgpt.sh ./deploy/
 
