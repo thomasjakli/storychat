@@ -137,6 +137,7 @@ function story(v: PersistedStory) {
       [
         'id',
         'role',
+        'personaName',
         'text',
         'createdAt',
         'generationId',
@@ -153,6 +154,10 @@ function story(v: PersistedStory) {
     check(!ids.has(m.id));
     ids.add(m.id);
     check(['user', 'assistant'].includes(m.role));
+    if (m.personaName !== undefined) {
+      check(m.role === 'user');
+      text(m.personaName, 100);
+    }
     text(m.text, 12000);
     text(m.createdAt, 100);
     if (m.kind !== undefined)

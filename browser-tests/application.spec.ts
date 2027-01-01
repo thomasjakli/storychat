@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 async function login(page: Page, locale = 'en') {
   await page.addInitScript(
@@ -10,6 +11,151 @@ async function login(page: Page, locale = 'en') {
   await page.locator('#password').fill('synthetic-preview-password');
   await page.locator('#login-form button').click();
   await expect(page.locator('#library-view')).toBeVisible();
+}
+for (const [width, locale] of [
+  [360, 'en'],
+  [390, 'en'],
+  [360, 'de'],
+  [390, 'de'],
+  [1280, 'en'],
+] as const) {
+  test(`migrated story persona at ${width}px in ${locale}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: width < 500 ? 800 : 900 });
+    await login(page, locale);
+    const id = randomUUID();
+    const createdAt = '2020-01-01T10:00:00Z';
+    const character = {
+      id: 'legacy-guide',
+      name: 'Rowan',
+      definition: 'A guide.',
+      version: 1,
+      createdAt,
+    };
+    const persona = {
+      id: 'legacy-player',
+      name: 'Original Player',
+      definition: '',
+      version: 1,
+      createdAt,
+    };
+    const imported = await page.request.post('/api/import', {
+      data: {
+        format: 'storychat',
+        version: 1,
+        library: [],
+        stories: [
+          {
+            id,
+            title: 'The migrated harbor conversation',
+            character,
+            persona,
+            controls: { tone: 'Natural', detail: 'balanced', length: 'medium' },
+            revision: 0,
+            scene: null,
+            messages: [
+              { id: 'old-question', role: 'user', text: 'I brought the lantern.', createdAt },
+              { id: 'old-answer', role: 'assistant', text: 'Set it beside the chart.', createdAt },
+            ],
+            memories: [],
+            threads: [],
+            relationship: [],
+            thoughts: [],
+            summary: '',
+            generations: [],
+            suppression: [],
+          },
+        ],
+      },
+    });
+    expect(imported.status()).toBe(201);
+    const personaName = `Samira Linden — Harbor Cartographer and Apprentice Lighthouse Keeper (${width} ${locale})`;
+    const creation = await page.request.post('/api/personas', {
+      data: { name: personaName, definition: 'An apprentice lighthouse keeper.' },
+    });
+    expect(creation.status()).toBe(201);
+    const libraryPersona = await creation.json();
+    await page.goto('/#story/' + id);
+    const gear = page.locator('#writing-toggle');
+    const dialog = page.getByRole('dialog');
+    const message = page.locator('#message');
+    await message.fill('Unsent draft stays here.');
+    await gear.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('story-settings.png') });
+    await dialog
+      .getByRole('button', { name: locale === 'de' ? 'Deine Persona' : 'Player persona' })
+      .click();
+    const picker = dialog.getByRole('combobox');
+    const save = dialog.getByRole('button', {
+      name: locale === 'de' ? 'Persona speichern' : 'Save persona',
+    });
+    await expect(picker).toBeEnabled();
+    await expect(save).toBeDisabled();
+    await page.screenshot({ path: testInfo.outputPath('picker-disabled.png') });
+    await picker.selectOption(libraryPersona.id);
+    await picker.focus();
+    await page.keyboard.press('Tab');
+    await expect(save).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath('picker-selected.png') });
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(gear).toBeFocused();
+    await expect(page.locator('#story-kicker')).toContainText(personaName);
+    await expect(message).toHaveValue('Unsent draft stays here.');
+    await page.reload();
+    await expect(page.locator('#story-kicker')).toContainText(personaName);
+    await expect(page.locator('#message-old-question .message-label')).toHaveText(
+      'Original Player',
+    );
+    await expect(page.locator('#message-old-question')).toContainText('I brought the lantern.');
+    await expect(page.locator('#message-old-answer .message-label')).toHaveText('Rowan');
+    await expect(page.locator('#message-old-answer')).toContainText('Set it beside the chart.');
+    await expect(message).toHaveValue('Unsent draft stays here.');
+    await page.locator('#send').click();
+    await expect(
+      page.locator('#messages .message.user').last().locator('.message-label'),
+    ).toHaveText(personaName);
+    await expect(page.locator('#messages .message').last()).toContainText('FAKE DEMO');
+    await page.screenshot({ path: testInfo.outputPath('history.png') });
+
+    if (width === 360 && locale === 'de') {
+      for (const size of [85, 150]) {
+        await page.evaluate(
+          (value) => localStorage.setItem('storychat.chatTextSize.v1', String(value)),
+          size,
+        );
+        await page.reload();
+        await expect(page.locator('#message-old-question .message-label')).toHaveText(
+          'Original Player',
+        );
+        await page.screenshot({ path: testInfo.outputPath(`history-${size}.png`) });
+      }
+      await page.route(
+        '**/api/library?summary=true',
+        async (route) => {
+          await expect(dialog.getByRole('status')).toHaveText('Personas werden geladen …');
+          await page.screenshot({ path: testInfo.outputPath('picker-loading.png') });
+          await route.abort();
+        },
+        { times: 1 },
+      );
+      await gear.click();
+      await dialog.getByRole('button', { name: 'Deine Persona' }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath('picker-error.png') });
+      await page.route(
+        '**/api/library?summary=true',
+        (route) => route.fulfill({ json: { characters: [], personas: [], stories: [] } }),
+        { times: 1 },
+      );
+      await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+      await expect(
+        dialog.getByText('Erstelle eine Persona in der Bibliothek', { exact: false }),
+      ).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath('picker-empty.png') });
+    }
+  });
 }
 test('new story, safe narration, validated reply, memory operations and regeneration', async ({
   page,

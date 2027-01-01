@@ -168,7 +168,7 @@ function discard() {
       <p class="hint">
         {{
           t(
-            'Library edits affect new stories. Existing stories keep their original character and persona.',
+            'Library edits apply when a story starts or when you select a persona in Story settings.',
           )
         }}
       </p>

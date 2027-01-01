@@ -34,7 +34,17 @@ new-story forms, including in story snapshots and transfers. Older builds can
 reject transfers and recovery bundles containing persona details over 8,000 units.
 
 Stories snapshot character/persona content and pictures. Later library changes do
-not rewrite history; reusing one character creates independent memory/relationship
+not rewrite history. In Story settings, the owner can explicitly copy an active
+library persona into an existing story, including one with a migrated placeholder,
+or select the same library persona again to apply its latest edits. A save uses
+the current story revision and waits for pending story generation to settle.
+It makes no inference call and preserves transcript text, source IDs, memories,
+relationships, lore and fictional time. Player messages keep their display name
+from before each change, including when their latest turn is explicitly replaced.
+Future messages use the active persona, which supplies the profile for subsequent
+generation. Notebook transfer and recovery preserve these message labels. Older
+builds whose transfer validators predate this field can reject such exports.
+Reusing one character creates independent memory/relationship
 state. A new story inserts authored intro before opening without inference; old
 histories do not gain retroactive intros. Metadata/artwork do not imply pronouns,
 additional participants or information known to the character.

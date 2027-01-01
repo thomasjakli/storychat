@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../store.ts';
 import { createApplication } from '../server.ts';
+import { exportData, importData } from '../transfer.ts';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -229,4 +230,95 @@ test('lore HTTP requires owner authentication and persists without inference', a
   assert.equal(f.calls(), 0);
   assert.equal((await f.request(path, 'PUT', { ...entry, text: 'Changed' })).status, 409);
   assert.equal((await f.request(path, 'DELETE', { revision: 1 })).data.lore.length, 0);
+});
+
+test('a migrated story accepts a library persona and preserves its history and attribution', async (t) => {
+  const f = await fixture(t);
+  const persona = f.store.createPersona({ name: 'Sana', definition: 'A harbor gardener.' });
+  const migrated = exportData(f.store).stories[0];
+  migrated.id = 'migrated-harbor';
+  migrated.persona = { ...migrated.persona, id: 'legacy-player', name: 'Player', definition: '' };
+  migrated.messages.push(
+    { id: 'old-player', role: 'user', text: 'I brought a lantern.', createdAt: '2020-01-01' },
+    { id: 'old-reply', role: 'assistant', text: 'It is green.', createdAt: '2020-01-01' },
+  );
+  migrated.memories.push({
+    id: 'green',
+    kind: 'fact',
+    key: 'lantern',
+    text: 'The lantern is green.',
+    sources: ['old-player', 'old-reply'],
+    revision: 0,
+    pinned: true,
+  });
+  const data = { format: 'storychat', version: 1, library: [], stories: [migrated] };
+  assert.equal(importData(f.store, data).stories, 1);
+  const path = '/api/stories/migrated-harbor/persona';
+  const selection = { personaId: persona.id, revision: 0 };
+  assert.equal((await f.request(path, 'PATCH', selection)).status, 401);
+  await f.login();
+  assert.equal(
+    (await f.request(path, 'PATCH', selection, { Origin: 'https://attacker.invalid' })).status,
+    403,
+  );
+  assert.equal(
+    (await f.request(path, 'PATCH', { ...selection, personaId: 'missing' })).status,
+    404,
+  );
+  assert.equal(
+    (await f.request(path, 'PATCH', { ...selection, personaId: f.story.character.id })).status,
+    404,
+  );
+  const saved = await f.request(path, 'PATCH', selection);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.data.messages, [
+    { ...migrated.messages[0], personaName: 'Player' },
+    migrated.messages[1],
+  ]);
+  assert.deepEqual(saved.data.memories, migrated.memories);
+  assert.deepEqual(saved.data.persona, persona);
+  assert.equal(f.store.getStory(f.story.id).persona.name, 'Ivo');
+  assert.equal((await f.request(path, 'PATCH', selection)).data.revision, saved.data.revision);
+  assert.equal(f.calls(), 0);
+
+  const renamed = f.store.updateDefinition('persona', persona.id, { name: 'Sana Vale' });
+  assert.deepEqual(f.store.getStory(migrated.id).persona, persona);
+  assert.equal((await f.request(path, 'PATCH', selection)).status, 409);
+
+  const first = f.store.beginTurn(migrated.id, { requestId: 'new-turn', text: 'I head outside.' });
+  assert.deepEqual(first.context.persona, persona);
+  assert.equal(
+    (await f.request(path, 'PATCH', { ...selection, revision: first.generation.revision })).status,
+    409,
+  );
+  let story = f.store.finishTurn(migrated.id, first.generation.id, blank('old-player'));
+  f.store.beginThought(migrated.id, { requestId: 'pending-thought' });
+  story = f.store.getStory(migrated.id);
+  assert.equal(
+    (await f.request(path, 'PATCH', { ...selection, revision: story.revision })).status,
+    409,
+  );
+  story = f.store.cancelThought(migrated.id, 'pending-thought');
+  const updated = await f.request(path, 'PATCH', { ...selection, revision: story.revision });
+  assert.equal(updated.status, 200);
+  assert.deepEqual(updated.data.persona, renamed);
+  assert.equal(updated.data.messages[0].personaName, 'Player');
+  assert.equal(updated.data.messages.at(-2).personaName, 'Sana');
+
+  for (const includeHistory of [false, true]) {
+    const restored = new Store(':memory:');
+    try {
+      importData(restored, exportData(f.store, { includeHistory }));
+      assert.deepEqual(restored.getStory(migrated.id).messages, updated.data.messages);
+    } finally {
+      restored.close();
+    }
+  }
+  const replacement = f.store.beginReplacement(migrated.id, {
+    requestId: 'replace-turn',
+    generationId: first.generation.id,
+    revision: updated.data.revision,
+  });
+  assert.deepEqual(replacement.context.persona, renamed);
+  assert.equal(f.store.getStory(migrated.id).messages.at(-1).personaName, 'Sana');
 });

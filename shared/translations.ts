@@ -153,6 +153,18 @@ export const german: Record<string, string> = {
   'Story memory': 'Erinnerungen',
   Conversation: 'Gespräch',
   'Writing preferences': 'Schreibvorlieben',
+  'Story settings': 'Einstellungen zur Geschichte',
+  'Player persona': 'Deine Persona',
+  'Current persona': 'Aktuelle Persona',
+  'Library persona': 'Persona aus der Bibliothek',
+  'Choose a persona': 'Persona auswählen',
+  'Loading library personas…': 'Personas werden geladen …',
+  'Create a persona in the library to choose it here.':
+    'Erstelle eine Persona in der Bibliothek, um sie hier auszuwählen.',
+  'This story saves a copy for future replies. Earlier messages keep their labels.':
+    'Diese Geschichte speichert eine Kopie für künftige Antworten. Frühere Nachrichten behalten ihre Namen.',
+  'Finish the current reply or thought before saving.':
+    'Warte mit dem Speichern, bis die aktuelle Antwort oder der Gedanke fertig ist.',
   Tone: 'Ton',
   Natural: 'Natürlich',
   Warm: 'Herzlich',
@@ -217,8 +229,8 @@ export const german: Record<string, string> = {
   'Save correction': 'Korrektur speichern',
   'Your cast.': 'Deine Figuren.',
   'Close library': 'Bibliothek schließen',
-  'Library edits affect new stories. Existing stories keep their original character and persona.':
-    'Änderungen gelten für neue Geschichten. Bestehende behalten ihren ursprünglichen Charakter und ihre Persona.',
+  'Library edits apply when a story starts or when you select a persona in Story settings.':
+    'Änderungen werden übernommen, wenn du eine Geschichte startest oder in den Einstellungen zur Geschichte eine Persona auswählst.',
   'Edit definition.': 'Beschreibung bearbeiten.',
   'Close definition editor': 'Beschreibungseditor schließen',
   Definition: 'Beschreibung',

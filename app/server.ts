@@ -384,7 +384,7 @@ export function createApplication({
           }
         }
         const match =
-          /^\/api\/stories\/([a-zA-Z0-9-]+)(?:\/(controls|turns|memories|thoughts|lore)(?:\/([a-zA-Z0-9-]+))?)?$/.exec(
+          /^\/api\/stories\/([a-zA-Z0-9-]+)(?:\/(controls|persona|turns|memories|thoughts|lore)(?:\/([a-zA-Z0-9-]+))?)?$/.exec(
             path,
           );
         if (!match)
@@ -398,6 +398,8 @@ export function createApplication({
         }
         if (req.method === 'PATCH' && action === 'controls')
           return send(res, 200, store.setControls(id, await body(req)));
+        if (req.method === 'PATCH' && action === 'persona' && !memoryId)
+          return send(res, 200, store.setPersona(id, await body(req)));
         if (action === 'lore' && memoryId && ['PUT', 'DELETE'].includes(req.method ?? ''))
           return send(
             res,

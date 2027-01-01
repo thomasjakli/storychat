@@ -15,6 +15,7 @@ import NarrationEditor from '../../components/NarrationEditor.vue';
 import ModalDialog from '../../components/ModalDialog.vue';
 import MemoryPanel from './MemoryPanel.vue';
 import WritingDialog from './WritingDialog.vue';
+import PersonaDialog from './PersonaDialog.vue';
 import LoreDialog from './LoreDialog.vue';
 import type { LoreDraft } from './LoreDialog.vue';
 const props = defineProps<{ id: string }>(),
@@ -37,6 +38,7 @@ const reading = useReading(props.id);
 const mobile = ref(matchMedia('(max-width:899px)').matches),
   memoryOpen = ref(false),
   writingOpen = ref(false),
+  personaOpen = ref(false),
   loreOpen = ref(false),
   art = ref(false);
 const textarea = ref<HTMLTextAreaElement>(),
@@ -248,7 +250,7 @@ onBeforeUnmount(() => {
           <button
             id="writing-toggle"
             class="quiet icon-button"
-            :aria-label="t('Writing preferences')"
+            :aria-label="t('Story settings')"
             @click="writingOpen = true"
           >
             ⚙
@@ -287,7 +289,7 @@ onBeforeUnmount(() => {
                   : message.kind === 'intro'
                     ? t('Intro')
                     : message.role === 'user'
-                      ? story.persona.name
+                      ? (message.personaName ?? story.persona.name)
                       : story.character.name
               }}
             </p>
@@ -485,6 +487,17 @@ onBeforeUnmount(() => {
       :save="(controls) => mutate('/controls', 'PATCH', controls)"
       @size="setChatSize"
       @close="writingOpen = false"
+      @persona="
+        writingOpen = false;
+        personaOpen = true;
+      "
+    />
+    <PersonaDialog
+      v-if="personaOpen"
+      :current-name="story.persona.name"
+      :blocked="busy || pending || !!attempt || !!unknownThought"
+      :save="(personaId) => mutate('/persona', 'PATCH', { personaId, revision: story!.revision })"
+      @close="personaOpen = false"
     />
     <LoreDialog
       v-if="loreOpen"

@@ -30,6 +30,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import {
   normalizeStory,
   snapshotStory,
@@ -829,6 +830,31 @@ export class Store {
       return this.publicStory(story);
     });
   }
+  setPersona(storyId: string, candidate: unknown) {
+    const data = candidate as { personaId: string; revision: number };
+    object(data, ['personaId', 'revision']);
+    check(typeof data.personaId === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(data.personaId));
+    check(Number.isSafeInteger(data.revision) && data.revision >= 0);
+    return this.change(storyId, (story) => {
+      const persona = this.definition(data.personaId, 'persona');
+      check(!persona.archived, 'Choose an active library persona.');
+      if (isDeepStrictEqual(story.persona, persona)) return;
+      if (
+        story.revision !== data.revision ||
+        story.generations.some((g) => g.status === 'pending') ||
+        (story.thoughtRequests ?? []).some((r) => r.status === 'pending')
+      )
+        throw error('conflict', 'Story changed or a reply is pending.');
+
+      // Older messages displayed the story persona dynamically. Preserve that label on a rename.
+      if (story.persona.name !== persona.name)
+        for (const message of story.messages)
+          if (message.role === 'user') message.personaName ??= story.persona.name;
+
+      story.persona = persona;
+      story.revision++;
+    });
+  }
   // Lore is owner-authored background, never transcript evidence or rollback state.
   setLore(storyId: string, entryId: string, candidate: unknown, remove = false) {
     const data = candidate as {
@@ -997,7 +1023,9 @@ export class Store {
       .slice(-12)
       .reverse()) {
       if (recentCharacters + message.text.length > 24000) break;
-      messages.unshift(copy(message));
+      const contextMessage = copy(message);
+      delete contextMessage.personaName;
+      messages.unshift(contextMessage);
       recentCharacters += message.text.length;
     }
     const context: BaseContext = {
@@ -1148,6 +1176,7 @@ export class Store {
         role: 'user',
         text: Object.hasOwn(data, 'text') ? text(data.text, 8000) : original.text,
         createdAt: now(),
+        ...(original.personaName === undefined ? {} : { personaName: original.personaName }),
       };
       story.messages.push(message);
       const assistantMessageId = id(),

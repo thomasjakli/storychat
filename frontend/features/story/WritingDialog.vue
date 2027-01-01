@@ -9,7 +9,7 @@ const props = defineProps<{
     save: (controls: WritingControls) => Promise<unknown>;
     size: number;
   }>(),
-  emit = defineEmits<{ close: []; size: [value: number] }>();
+  emit = defineEmits<{ close: []; persona: []; size: [value: number] }>();
 const form = reactive({ ...props.controls }),
   busy = ref(false),
   error = ref('');
@@ -28,7 +28,10 @@ async function submit() {
 }
 </script>
 <template>
-  <ModalDialog title="Writing preferences" :busy="busy" @close="emit('close')">
+  <ModalDialog class="story-settings" title="Story settings" :busy="busy" @close="emit('close')">
+    <button class="quiet" type="button" :disabled="busy" @click="emit('persona')">
+      {{ t('Player persona') }}
+    </button>
     <form id="controls-form" @submit.prevent="submit">
       <label>
         {{ t('Tone') }}
@@ -87,3 +90,10 @@ async function submit() {
     </details>
   </ModalDialog>
 </template>
+
+<style scoped>
+.story-settings :deep(.dialog-heading h2) {
+  font-size: 1.4rem;
+  overflow-wrap: anywhere;
+}
+</style>

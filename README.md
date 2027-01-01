@@ -6,6 +6,7 @@ A private, Android-first storytelling app with persistent, inspectable character
 
 - Separate character/persona libraries with private pictures, search and import/export. Persona details support up to 16,000 characters.
 - Independent stories with source-linked facts, promises, relationships and editable/pinned memories.
+- Assign a library persona to an existing story in **Story settings → Player persona**, including migrated stories. Earlier messages keep their labels.
 - Private discovery shelf with English and German starters, editable spoiler previews, three-story discovery batches and single stories from short ideas.
 - Chat with latest-turn editing/regeneration, fictional thoughts, locally matched story lore, and fictional chronology. Mark essential lore **Always include**.
 - Independent tone, narrative detail and response-length controls.

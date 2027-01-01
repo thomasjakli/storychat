@@ -36,6 +36,7 @@ export interface WritingControls {
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
+  personaName?: string;
   text: string;
   createdAt: string;
   kind?: 'intro' | 'opening' | 'thought';
