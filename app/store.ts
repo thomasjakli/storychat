@@ -6,6 +6,7 @@ import type {
   CharacterPage,
   WritingControls,
 } from '../shared/contracts.ts';
+import { DEFINITION_LIMITS } from '../shared/definitions.ts';
 import type {
   StoredStory,
   PersistedStory,
@@ -331,7 +332,8 @@ export class Store {
     const record: Definition = {
       id: id(),
       name: text(data.name, 100),
-      definition: draft && data.definition === '' ? '' : text(data.definition, 8000),
+      definition:
+        draft && data.definition === '' ? '' : text(data.definition, DEFINITION_LIMITS[type]),
       version: 1,
       createdAt: now(),
     };
@@ -407,7 +409,9 @@ export class Store {
       if (Object.hasOwn(changes, 'name')) record.name = text(changes.name, 100);
       if (Object.hasOwn(changes, 'definition'))
         record.definition =
-          prefs.draft && changes.definition === '' ? '' : text(changes.definition, 8000);
+          prefs.draft && changes.definition === ''
+            ? ''
+            : text(changes.definition, DEFINITION_LIMITS[type]);
       for (const key of type === 'character' ? characterFields : personaFields)
         if (Object.hasOwn(changes, key))
           (record as Partial<Record<keyof Definition, unknown>>)[key] = copy(changes[key]);

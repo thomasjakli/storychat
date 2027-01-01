@@ -10,9 +10,11 @@ test('persona fields survive snapshots, edits, duplication and transfer without 
     restored = new Store(':memory:');
   try {
     const c = store.createCharacter({ name: 'Ash', definition: 'Original reserved adult.' });
+    const originalDetails = 'Original adult visitor.\n'.padEnd(16_000, '旅');
+    const editedDetails = 'Original adult guide.\n'.padEnd(16_000, '路');
     const p = store.createPersona({
       name: 'River',
-      definition: 'Original adult visitor.',
+      definition: originalDetails,
       likes: 'Rain',
       dislikes: 'Noise',
       age: 31,
@@ -26,18 +28,31 @@ test('persona fields survive snapshots, edits, duplication and transfer without 
       title: 'Synthetic encounter',
     });
     const before = store.getStory(story.id);
-    store.updateDefinition('persona', p.id, { age: 32, likes: 'Snow', cover: '' });
+    store.updateDefinition('persona', p.id, {
+      definition: editedDetails,
+      age: 32,
+      likes: 'Snow',
+      cover: '',
+    });
     assert.deepEqual(store.getStory(story.id), before);
     const turn = store.beginTurn(story.id, { requestId: 'synthetic-persona', text: 'Hello.' });
     assert.equal(turn.context.persona.age, 31);
+    assert.equal(turn.context.persona.definition, originalDetails);
     store.failTurn(story.id, turn.generation.id);
     const duplicate = store.duplicateDefinition('persona', p.id);
     assert.equal(duplicate.age, 32);
     assert.equal(duplicate.dislikes, 'Noise');
     assert.notEqual(duplicate.id, p.id);
+    assert.equal(duplicate.definition, editedDetails);
+    assert.equal(
+      importItem(restored, exportItem(store, 'persona', p.id)).data.definition,
+      editedDetails,
+    );
     importData(restored, exportData(store, { includeHistory: true }));
     assert.equal(restored.getStory(story.id).persona.cover, 'synthetic-cover');
+    assert.equal(restored.getStory(story.id).persona.definition, originalDetails);
     assert.equal(restored.definition(p.id, 'persona').age, 32);
+    assert.equal(restored.definition(p.id, 'persona').definition, editedDetails);
   } finally {
     store.close();
     restored.close();
@@ -104,12 +119,20 @@ test('invalid persona fields fail without partial updates', () => {
   const a = new Store(':memory:');
   try {
     const p = a.createPersona({ name: 'River', definition: 'Adult.' });
+    const oversizedDefinition = 'x'.repeat(16_001);
+    assert.throws(() => a.createPersona({ name: 'River', definition: oversizedDefinition }), {
+      code: 'invalid',
+    });
+    assert.throws(() => a.createCharacter({ name: 'Ash', definition: 'x'.repeat(8_001) }), {
+      code: 'invalid',
+    });
     for (const fields of [
       { age: -1 },
       { age: 1.5 },
       { age: 10001 },
       { gender: 'invalid' },
       { likes: 'x'.repeat(2001) },
+      { definition: oversizedDefinition },
       { focalPoint: { x: 2, y: 0 } },
     ]) {
       assert.throws(() => a.updateDefinition('persona', p.id, fields), { code: 'invalid' });

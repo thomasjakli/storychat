@@ -1,4 +1,5 @@
 import type { Definition, LoreEntry } from '../shared/contracts.ts';
+import { DEFINITION_LIMITS } from '../shared/definitions.ts';
 import { LORE_LIMITS } from '../shared/lore.ts';
 import { alwaysIncludeLoreFits } from './lore.ts';
 import type { DefinitionKind, PersistedStory, StoryContext, TransferData } from './domain.ts';
@@ -65,7 +66,7 @@ function definition(v: Definition, type: DefinitionKind) {
   );
   identifier(v.id);
   text(v.name, 100);
-  text(v.definition, 8000);
+  text(v.definition, DEFINITION_LIMITS[type]);
   check(Number.isSafeInteger(v.version) && v.version > 0);
   text(v.createdAt, 100);
   if (v.updatedAt !== undefined) text(v.updatedAt, 100);

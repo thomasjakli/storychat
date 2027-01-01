@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, reactive, ref, watch } from 'vue';
 import type { Definition, DefinitionInput, LibraryKind } from '../../../shared/contracts.ts';
+import { DEFINITION_LIMITS } from '../../../shared/definitions.ts';
 import { errorMessage } from '../../../shared/errors.ts';
 import { createEpoch } from '../../../shared/navigation.ts';
 import ModalDialog from '../../components/ModalDialog.vue';
@@ -10,6 +11,7 @@ const props = defineProps<{ kind: LibraryKind; record?: Definition }>(),
   emit = defineEmits<{ close: []; saved: [record: Definition] }>(),
   app = useApplication();
 const isCharacter = props.kind === 'characters',
+  definitionLimit = DEFINITION_LIMITS[isCharacter ? 'character' : 'persona'],
   key = (isCharacter ? 'character:' : 'persona:') + (props.record?.id ?? 'new');
 const defaults: DefinitionInput = {
   name: '',
@@ -207,10 +209,10 @@ function discard() {
             v-model="form.definition"
             name="definition"
             :required="!isCharacter || !form.draft"
-            maxlength="8000"
+            :maxlength="definitionLimit"
             rows="6"
           ></textarea>
-          <small>{{ form.definition.length }} / 8000</small>
+          <small>{{ form.definition.length }} / {{ definitionLimit }}</small>
         </label>
         <template v-if="!isCharacter">
           <label>

@@ -29,6 +29,10 @@ and Continue existing story are distinct actions. Incomplete draft definitions c
 start a story. Native single-item transfer creates fresh library/media identities;
 it is not external-format migration or notebook recovery.
 
+Persona details accept up to 16,000 JavaScript string units in the library and
+new-story forms, including in story snapshots and transfers. Older builds can
+reject transfers and recovery bundles containing persona details over 8,000 units.
+
 Stories snapshot character/persona content and pictures. Later library changes do
 not rewrite history; reusing one character creates independent memory/relationship
 state. A new story inserts authored intro before opening without inference; old

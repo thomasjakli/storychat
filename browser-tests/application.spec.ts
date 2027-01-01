@@ -19,7 +19,10 @@ test('new story, safe narration, validated reply, memory operations and regenera
   const modal = page.getByRole('dialog');
   await modal.locator('input[name=title]').fill('Synthetic browser journey');
   await modal.locator('#character-choice').selectOption({ index: 1 });
-  await modal.locator('#persona-choice').selectOption({ index: 1 });
+  await modal.getByLabel('Persona name', { exact: true }).fill('Synthetic new-story persona');
+  const details = modal.getByLabel('Persona details', { exact: true });
+  await expect(details).toHaveAttribute('maxlength', '16000');
+  await details.fill('Original synthetic backstory.\n'.repeat(300).trimEnd());
   await modal.locator('button.primary').click();
   await expect(page.locator('#story-view')).toBeVisible();
   await page.locator('#message').fill('Browser *narration* <img src=x onerror=alert(1)>');
@@ -66,15 +69,16 @@ test('library editor preserves raw drafts and saved persona fields', async ({ pa
   await login(page);
   await page.locator('#nav-personas').click();
   await page.locator('#create-persona').click();
-  let modal = page.getByRole('dialog');
+  const modal = page.getByRole('dialog');
   await modal.locator('input[name=name]').fill('Synthetic browser persona');
-  await modal.locator('textarea[name=definition]').fill('  Draft\nwith Unicode 😀  ');
+  const draft = '  Draft\nwith Unicode 😀  '.repeat(500);
+  const details = modal.locator('textarea[name=definition]');
+  await expect(details).toHaveAttribute('maxlength', '16000');
+  await details.fill(draft);
+  await expect(modal.getByText(`${draft.length} / 16000`, { exact: true })).toBeVisible();
   await modal.getByRole('button', { name: 'Close', exact: true }).click();
   await page.locator('#create-persona').click();
-  modal = page.getByRole('dialog');
-  await expect(modal.locator('textarea[name=definition]')).toHaveValue(
-    '  Draft\nwith Unicode 😀  ',
-  );
+  await expect(details).toHaveValue(draft);
   await modal.locator('input[name=age]').fill('0');
   await modal.locator('button.primary').click();
   await expect(page.locator('#persona-view')).toContainText('Synthetic browser persona');

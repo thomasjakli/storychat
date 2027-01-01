@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
 import type { Definition, Story } from '../../../shared/contracts.ts';
+import { DEFINITION_LIMITS } from '../../../shared/definitions.ts';
 import { errorMessage } from '../../../shared/errors.ts';
 import { createEpoch } from '../../../shared/navigation.ts';
 import { onBeforeUnmount } from 'vue';
@@ -110,7 +111,7 @@ function discard() {
             <textarea
               v-model="form.characterDefinition"
               required
-              maxlength="8000"
+              :maxlength="DEFINITION_LIMITS.character"
               rows="4"
             ></textarea>
           </label>
@@ -145,7 +146,7 @@ function discard() {
             <textarea
               v-model="form.personaDefinition"
               required
-              maxlength="8000"
+              :maxlength="DEFINITION_LIMITS.persona"
               rows="3"
             ></textarea>
           </label>
